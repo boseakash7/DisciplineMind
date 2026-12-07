@@ -319,7 +319,9 @@ class CoinWallet {
       transactions: rows is List
           ? rows
                 .whereType<Map>()
-                .map((e) => CoinTransaction.fromJson(Map<String, dynamic>.from(e)))
+                .map(
+                  (e) => CoinTransaction.fromJson(Map<String, dynamic>.from(e)),
+                )
                 .toList()
           : const <CoinTransaction>[],
     );

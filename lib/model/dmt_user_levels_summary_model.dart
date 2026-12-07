@@ -13,9 +13,7 @@ class DmtUserLevelsSummaryResponse {
     return DmtUserLevelsSummaryResponse(
       status: json['status']?.toString(),
       payload: raw is Map
-          ? DmtUserLevelsSummaryPayload.fromJson(
-              Map<String, dynamic>.from(raw),
-            )
+          ? DmtUserLevelsSummaryPayload.fromJson(Map<String, dynamic>.from(raw))
           : null,
     );
   }
@@ -127,9 +125,7 @@ class DmtUserLevelSummaryItem {
       for (final item in rawHistory) {
         if (item is Map) {
           history.add(
-            DmtLevelScoreHistoryEntry.fromJson(
-              Map<String, dynamic>.from(item),
-            ),
+            DmtLevelScoreHistoryEntry.fromJson(Map<String, dynamic>.from(item)),
           );
         }
       }
@@ -142,12 +138,13 @@ class DmtUserLevelSummaryItem {
       code: json['code']?.toString().trim() ?? '',
       name: json['name']?.toString().trim() ?? '',
       shortName: json['short_name']?.toString().trim() ?? '',
-      minimumScore:
-          int.tryParse(json['minimum_score']?.toString() ?? '') ?? 0,
-      isCurrent: json['is_current'] == true ||
+      minimumScore: int.tryParse(json['minimum_score']?.toString() ?? '') ?? 0,
+      isCurrent:
+          json['is_current'] == true ||
           json['is_current']?.toString() == '1' ||
           json['is_current']?.toString().toLowerCase() == 'true',
-      isUnlocked: json['is_unlocked'] == true ||
+      isUnlocked:
+          json['is_unlocked'] == true ||
           json['is_unlocked']?.toString() == '1' ||
           json['is_unlocked']?.toString().toLowerCase() == 'true',
       totalTrades: int.tryParse(json['total_trades']?.toString() ?? '') ?? 0,
@@ -155,8 +152,10 @@ class DmtUserLevelSummaryItem {
       tradeAccuracy:
           double.tryParse(json['trade_accuracy']?.toString() ?? '') ?? 0,
       tradeAccuracyText: json['trade_accuracy_text']?.toString().trim() ?? '',
-      totalAverageReturnPercentage: json['total_average_return_percentage'] ?? 0,
-      totalMctAverageReturnPercentage: json['total_mct_average_return_percentage'] ?? 0,
+      totalAverageReturnPercentage:
+          json['total_average_return_percentage'] ?? 0,
+      totalMctAverageReturnPercentage:
+          json['total_mct_average_return_percentage'] ?? 0,
       levelTotalScore:
           int.tryParse(json['level_total_score']?.toString() ?? '') ?? 0,
       nextLevel: nextRaw is Map

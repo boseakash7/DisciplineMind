@@ -88,8 +88,5 @@ class CreditsMonthGroup {
   final String label;
   final List<CreditTransaction> transactions;
 
-  const CreditsMonthGroup({
-    required this.label,
-    required this.transactions,
-  });
+  const CreditsMonthGroup({required this.label, required this.transactions});
 }

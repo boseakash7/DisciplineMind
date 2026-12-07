@@ -32,11 +32,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      const GetMaterialApp(
-        home: MoreScreen(),
-      ),
-    );
+    await tester.pumpWidget(const GetMaterialApp(home: MoreScreen()));
 
     expect(find.text('Trading Process'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);

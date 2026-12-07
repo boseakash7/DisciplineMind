@@ -5,10 +5,7 @@ class DmtLevelsResponse {
   final String? status;
   final List<DmtLevel> payload;
 
-  const DmtLevelsResponse({
-    this.status,
-    this.payload = const [],
-  });
+  const DmtLevelsResponse({this.status, this.payload = const []});
 
   factory DmtLevelsResponse.fromJson(Map<String, dynamic> json) {
     final raw = json['payload'];
@@ -71,17 +68,17 @@ class DmtLevel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'code': code,
-        'name': name,
-        'short_name': shortName,
-        'tagline': tagline,
-        'color': colorHex,
-        'disabled_color': disabledColorHex,
-        'icon': icon,
-        'minimum_score': minimumScore,
-        'maximum_score': maximumScore,
-      };
+    'id': id,
+    'code': code,
+    'name': name,
+    'short_name': shortName,
+    'tagline': tagline,
+    'color': colorHex,
+    'disabled_color': disabledColorHex,
+    'icon': icon,
+    'minimum_score': minimumScore,
+    'maximum_score': maximumScore,
+  };
 
   Color get parsedColor {
     if (colorHex.isEmpty) return const Color(0xFF7E57C2);

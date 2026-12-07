@@ -1,4 +1,6 @@
 import 'package:discipline_mind/common/app_colors.dart';
+import 'package:discipline_mind/common/common.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscriptions_screen.dart';
 import 'package:discipline_mind/ui/widgets/app_motion.dart';
 import 'package:discipline_mind/controller/trading_process_controller.dart';
 import 'package:discipline_mind/model/trading_process_model.dart';
@@ -24,6 +26,31 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
   void initState() {
     super.initState();
     _controller.fetchProcess();
+  }
+
+  /// Analysts are managed on the subscriptions screen; the process is
+  /// refreshed afterwards so the linked list stays in step.
+  Future<void> _openAnalystSubscriptions(BuildContext context) async {
+    final userId = Common.userData.value?.payload?.id?.toString();
+    if (userId == null || userId.isEmpty) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnalystSubscriptionsScreen(
+          userId: userId,
+          userName: Common.userData.value?.payload?.fullName,
+        ),
+      ),
+    );
+    await _controller.fetchProcess();
+  }
+
+  static String _setupTypeLabel(TradingProcessData process) {
+    if (process.followsAnalyst) return 'ANALYST';
+    return process.tradingSetupType == 'zeno_ai_signals'
+        ? 'ZENO AI'
+        : 'OWN SETUP';
   }
 
   String _formatCurrency(String raw) {
@@ -263,7 +290,7 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
                             ],
                           ),
                           Text(
-                            '${process.tradingSegment.toUpperCase()} • ${process.tradingSetupType == 'zeno_ai_signals' ? 'ZENO AI' : 'OWN SETUP'}',
+                            '${process.tradingSegment.toUpperCase()} • ${_setupTypeLabel(process)}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
@@ -323,6 +350,27 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
                     ),
                   ),
                 ),
+
+                if (process.followsAnalyst) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Your Analysts',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: primaryTextColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _AnalystSummaryRow(
+                    analysts: process.analystSubscriptions,
+                    fieldBg: cardBg,
+                    borderColor: borderColor,
+                    primaryTextColor: primaryTextColor,
+                    secondaryTextColor: secondaryTextColor,
+                    onManage: () => _openAnalystSubscriptions(context),
+                  ),
+                ],
 
                 const SizedBox(height: 20),
 
@@ -672,8 +720,28 @@ class _EditProcessModalState extends State<_EditProcessModal> {
     super.dispose();
   }
 
+  bool get _followsAnalyst => widget.process.followsAnalyst;
+
   int get _tradingCapital =>
       int.tryParse(_capitalController.text.trim().replaceAll(',', '')) ?? 0;
+
+  /// Managing analysts happens on the subscriptions screen; the process
+  /// picks up whatever is active there.
+  Future<void> _openAnalystSubscriptions() async {
+    final userId = Common.userData.value?.payload?.id?.toString();
+    if (userId == null || userId.isEmpty) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnalystSubscriptionsScreen(
+          userId: userId,
+          userName: Common.userData.value?.payload?.fullName,
+        ),
+      ),
+    );
+    if (mounted) await widget.controller.fetchProcess();
+  }
 
   int get _maxRiskAmount => (_tradingCapital * 0.02).round();
 
@@ -724,14 +792,23 @@ class _EditProcessModalState extends State<_EditProcessModal> {
 
     final apiBroker = brokingAppKeyForName(_brokingApp);
 
-    final apiSetupType = _setupType == 'Own Setup'
-        ? 'own_setup'
-        : 'zeno_ai_signals';
+    // An analyst process keeps its analysts: its type is left alone and the
+    // linked subscriptions are sent back, since omitting them would make the
+    // backend drop the analyst mapping.
+    final analystIds = _followsAnalyst
+        ? [
+            for (final analyst in widget.process.analystSubscriptions)
+              analyst.subscriptionId,
+          ]
+        : const <int>[];
 
     final success = await widget.controller.editProcess(
       processId: widget.process.id,
       tradingSegment: _segment.toLowerCase(),
-      tradingSetupType: apiSetupType,
+      tradingSetupType: _followsAnalyst
+          ? null
+          : (_setupType == 'Own Setup' ? 'own_setup' : 'zeno_ai_signals'),
+      analystSubscriptionIds: analystIds,
       instrument: _instrument,
       tradingCapital: cap.toString(),
       tradesPerDay: _tradesPerDay,
@@ -856,46 +933,64 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                   );
                 }).toList(),
               ),
-              // 1.5. Trading Setup Type
-              _buildLabel('Trading Setup', secondaryTextColor),
+              // 1.5. Trading Setup Type. An analyst-backed process keeps its
+              // analysts instead; switching type here would unlink them.
+              _buildLabel(
+                _followsAnalyst ? 'Your Analysts' : 'Trading Setup',
+                secondaryTextColor,
+              ),
               const SizedBox(height: 8),
-              Row(
-                children: _setupTypes.map((setup) {
-                  final selected = _setupType == setup;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: setup == _setupTypes.first ? 8 : 0,
-                        left: setup == _setupTypes.last ? 8 : 0,
-                      ),
-                      child: InkWell(
-                        onTap: () => setState(() => _setupType = setup),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected ? AppColors.primary : fieldBg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: selected ? AppColors.primary : borderColor,
-                              width: 1.2,
+              if (_followsAnalyst)
+                _AnalystSummaryRow(
+                  analysts: widget.process.analystSubscriptions,
+                  fieldBg: fieldBg,
+                  borderColor: borderColor,
+                  primaryTextColor: primaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
+                  onManage: _openAnalystSubscriptions,
+                )
+              else
+                Row(
+                  children: _setupTypes.map((setup) {
+                    final selected = _setupType == setup;
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          right: setup == _setupTypes.first ? 8 : 0,
+                          left: setup == _setupTypes.last ? 8 : 0,
+                        ),
+                        child: InkWell(
+                          onTap: () => setState(() => _setupType = setup),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected ? AppColors.primary : fieldBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.primary
+                                    : borderColor,
+                                width: 1.2,
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            setup,
-                            style: TextStyle(
-                              color: selected ? Colors.white : primaryTextColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                            child: Text(
+                              setup,
+                              style: TextStyle(
+                                color: selected
+                                    ? Colors.white
+                                    : primaryTextColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                    );
+                  }).toList(),
+                ),
               const SizedBox(height: 16),
 
               // 2. Select Instrument (Nifty 50, BankNifty, Sensex)
@@ -1175,6 +1270,85 @@ class _EditProcessModalState extends State<_EditProcessModal> {
         fontWeight: FontWeight.w700,
         color: color,
         letterSpacing: 0.2,
+      ),
+    );
+  }
+}
+
+/// The analysts linked to an analyst-backed process, with the way to change
+/// them. The list comes from the process payload's `analyst_subscriptions`.
+class _AnalystSummaryRow extends StatelessWidget {
+  const _AnalystSummaryRow({
+    required this.analysts,
+    required this.fieldBg,
+    required this.borderColor,
+    required this.primaryTextColor,
+    required this.secondaryTextColor,
+    required this.onManage,
+  });
+
+  final List<ProcessAnalyst> analysts;
+  final Color fieldBg;
+  final Color borderColor;
+  final Color primaryTextColor;
+  final Color secondaryTextColor;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = [
+      for (final analyst in analysts)
+        if (analyst.analystName.isNotEmpty) analyst.analystName,
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: fieldBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor, width: 1.2),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.verified_user_outlined,
+            size: 20,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  names.isEmpty ? 'Analyst subscription' : names.join(' • '),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: primaryTextColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${names.length} of 2 analysts linked to this process',
+                  style: TextStyle(fontSize: 11.5, color: secondaryTextColor),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onManage,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            child: const Text(
+              'Change',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
       ),
     );
   }

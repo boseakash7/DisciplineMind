@@ -6,7 +6,8 @@ class DisciplineMindTestScreen extends StatefulWidget {
   const DisciplineMindTestScreen({super.key});
 
   @override
-  State<DisciplineMindTestScreen> createState() => _DisciplineMindTestScreenState();
+  State<DisciplineMindTestScreen> createState() =>
+      _DisciplineMindTestScreenState();
 }
 
 class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
@@ -14,21 +15,108 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
   final List<String?> _answers = List.filled(15, null);
 
   final List<Map<String, dynamic>> _questions = [
-    {"category": "General", "question": "What did u Trade in your Journey of 0-1 years ?", "options": ["Stocks", "Crypto", "Others"]},
-    {"category": "Psychology", "question": "When a trade starts going against you, what do you usually do?", "options": ["Cut loss immediately", "Hold and hope", "Add more position", "Panic and close"]},
-    {"category": "Discipline", "question": "Do you follow your trading plan strictly?", "options": ["Always", "Most of the time", "Sometimes", "Rarely"]},
-    {"category": "Risk", "question": "What is your usual risk per trade?", "options": ["0.5-1%", "1-2%", "2-3%", "More than 3%"]},
-    {"category": "Emotion", "question": "How do you feel after a series of losing trades?", "options": ["Take a break", "Continue trading", "Revenge trade", "Stop trading completely"]},
-    {"category": "Patience", "question": "How patient are you while waiting for your setup?", "options": ["Very Patient", "Patient", "Impatient", "Very Impatient"]},
-    {"category": "Consistency", "question": "How many days per week do you trade?", "options": ["5 days", "4 days", "2-3 days", "Irregular"]},
-    {"category": "Psychology", "question": "Do you journal your trades regularly?", "options": ["Yes, daily", "Yes, sometimes", "No, rarely", "Never"]},
-    {"category": "Commitment", "question": "How important is trading for your financial goals?", "options": ["Very Important", "Important", "Moderate", "Just for fun"]},
-    {"category": "General", "question": "What is your biggest weakness in trading?", "options": ["Fear of missing out", "Overtrading", "Revenge trading", "Lack of discipline"]},
-    {"category": "Patience", "question": "How long can you wait for a high probability setup?", "options": ["Days", "Hours", "Minutes", "I force trades"]},
-    {"category": "Consistency", "question": "Do you review your weekly performance?", "options": ["Yes", "Sometimes", "Rarely", "Never"]},
-    {"category": "Risk", "question": "Do you use stop loss on every trade?", "options": ["Always", "Mostly", "Sometimes", "Never"]},
-    {"category": "Emotion", "question": "How do you handle big winning trades?", "options": ["Book profit as per plan", "Hold for more", "Get greedy", "Exit early due to fear"]},
-    {"category": "Discipline", "question": "Are you able to sit out of the market when no setup is there?", "options": ["Yes, easily", "Sometimes", "Very difficult", "Cannot sit out"]},
+    {
+      "category": "General",
+      "question": "What did u Trade in your Journey of 0-1 years ?",
+      "options": ["Stocks", "Crypto", "Others"],
+    },
+    {
+      "category": "Psychology",
+      "question":
+          "When a trade starts going against you, what do you usually do?",
+      "options": [
+        "Cut loss immediately",
+        "Hold and hope",
+        "Add more position",
+        "Panic and close",
+      ],
+    },
+    {
+      "category": "Discipline",
+      "question": "Do you follow your trading plan strictly?",
+      "options": ["Always", "Most of the time", "Sometimes", "Rarely"],
+    },
+    {
+      "category": "Risk",
+      "question": "What is your usual risk per trade?",
+      "options": ["0.5-1%", "1-2%", "2-3%", "More than 3%"],
+    },
+    {
+      "category": "Emotion",
+      "question": "How do you feel after a series of losing trades?",
+      "options": [
+        "Take a break",
+        "Continue trading",
+        "Revenge trade",
+        "Stop trading completely",
+      ],
+    },
+    {
+      "category": "Patience",
+      "question": "How patient are you while waiting for your setup?",
+      "options": ["Very Patient", "Patient", "Impatient", "Very Impatient"],
+    },
+    {
+      "category": "Consistency",
+      "question": "How many days per week do you trade?",
+      "options": ["5 days", "4 days", "2-3 days", "Irregular"],
+    },
+    {
+      "category": "Psychology",
+      "question": "Do you journal your trades regularly?",
+      "options": ["Yes, daily", "Yes, sometimes", "No, rarely", "Never"],
+    },
+    {
+      "category": "Commitment",
+      "question": "How important is trading for your financial goals?",
+      "options": ["Very Important", "Important", "Moderate", "Just for fun"],
+    },
+    {
+      "category": "General",
+      "question": "What is your biggest weakness in trading?",
+      "options": [
+        "Fear of missing out",
+        "Overtrading",
+        "Revenge trading",
+        "Lack of discipline",
+      ],
+    },
+    {
+      "category": "Patience",
+      "question": "How long can you wait for a high probability setup?",
+      "options": ["Days", "Hours", "Minutes", "I force trades"],
+    },
+    {
+      "category": "Consistency",
+      "question": "Do you review your weekly performance?",
+      "options": ["Yes", "Sometimes", "Rarely", "Never"],
+    },
+    {
+      "category": "Risk",
+      "question": "Do you use stop loss on every trade?",
+      "options": ["Always", "Mostly", "Sometimes", "Never"],
+    },
+    {
+      "category": "Emotion",
+      "question": "How do you handle big winning trades?",
+      "options": [
+        "Book profit as per plan",
+        "Hold for more",
+        "Get greedy",
+        "Exit early due to fear",
+      ],
+    },
+    {
+      "category": "Discipline",
+      "question":
+          "Are you able to sit out of the market when no setup is there?",
+      "options": [
+        "Yes, easily",
+        "Sometimes",
+        "Very difficult",
+        "Cannot sit out",
+      ],
+    },
   ];
 
   bool get _hasAnswer => _answers[_currentIndex] != null;
@@ -95,13 +183,22 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
                     child: LinearProgressIndicator(
                       value: (_currentIndex + 1) / 15,
                       minHeight: 8,
-                      backgroundColor: isDark ? Colors.white12 : Colors.grey.shade200,
-                      valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                      backgroundColor: isDark
+                          ? Colors.white12
+                          : Colors.grey.shade200,
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppColors.primary,
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('${_currentIndex + 1}/15', style: TextStyle(color: isDark ? Colors.white70 : Colors.grey.shade700)),
+                Text(
+                  '${_currentIndex + 1}/15',
+                  style: TextStyle(
+                    color: isDark ? Colors.white70 : Colors.grey.shade700,
+                  ),
+                ),
               ],
             ),
           ),
@@ -117,7 +214,10 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
               ),
               child: Text(
                 q['category'],
-                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -158,15 +258,26 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: selected
-                            ? AppColors.primary.withOpacity(isDark ? 0.25 : 0.12)
-                            : (isDark ? const Color(0xFF1E222A) : Colors.grey.shade100),
+                            ? AppColors.primary.withOpacity(
+                                isDark ? 0.25 : 0.12,
+                              )
+                            : (isDark
+                                  ? const Color(0xFF1E222A)
+                                  : Colors.grey.shade100),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 1.5),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.primary
+                              : Colors.transparent,
+                          width: 1.5,
+                        ),
                       ),
                       child: Row(
                         children: [
                           Icon(
-                            selected ? Icons.check_circle : Icons.circle_outlined,
+                            selected
+                                ? Icons.check_circle
+                                : Icons.circle_outlined,
                             color: selected ? AppColors.primary : Colors.grey,
                             size: 22,
                           ),
@@ -198,7 +309,9 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _previous,
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
                       child: const Text('PREV'),
                     ),
                   ),
@@ -210,11 +323,16 @@ class _DisciplineMindTestScreenState extends State<DisciplineMindTestScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: Text(
                       _currentIndex == 14 ? 'FINISH' : 'NEXT',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
                 ),

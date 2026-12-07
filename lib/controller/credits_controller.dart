@@ -276,8 +276,7 @@ class CreditsController extends GetxController {
   /// Retained for existing UI call sites. Throws only when nothing is loaded,
   /// which the screens guard against with their loading state.
   CreditPackage get selectedPackage =>
-      selectedPackageOrNull ??
-      (throw StateError('No coin packages loaded'));
+      selectedPackageOrNull ?? (throw StateError('No coin packages loaded'));
 
   int get subtotalPaise =>
       _couponPreview.value?.originalAmountPaise ??

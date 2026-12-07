@@ -61,7 +61,9 @@ class DmtUserReturnPercentagesPayload {
       scoreDate: json['score_date']?.toString(),
       totalRecords: int.tryParse(json['total_records']?.toString() ?? '') ?? 0,
       averageReturnPercentage:
-          double.tryParse(json['average_return_percentage']?.toString() ?? '') ??
+          double.tryParse(
+            json['average_return_percentage']?.toString() ?? '',
+          ) ??
           0,
       averageReturnPercentageText:
           json['average_return_percentage_text']?.toString().trim() ?? '',

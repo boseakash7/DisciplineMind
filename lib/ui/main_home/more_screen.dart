@@ -6,6 +6,7 @@ import 'package:discipline_mind/common/ThemeService.dart';
 import 'package:discipline_mind/common/app_colors.dart';
 import 'package:discipline_mind/common/common.dart';
 import 'package:discipline_mind/ui/main_home/alert_main.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscriptions_screen.dart';
 import 'package:discipline_mind/ui/main_home/process_detail_screen.dart';
 import 'package:discipline_mind/services/app_diagnostic_logger.dart';
 import 'package:discipline_mind/services/app_url_launcher.dart';
@@ -37,6 +38,23 @@ class MoreScreen extends StatelessWidget {
     } catch (_) {
       AppToast.showToast('Unable to share diagnostic log.');
     }
+  }
+
+  void _openAnalystSubscriptions(BuildContext context) {
+    final userId = Common.userData.value?.payload?.id?.toString();
+    if (userId == null || userId.isEmpty) {
+      AppToast.showToast('Please sign in again to see your subscriptions.');
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnalystSubscriptionsScreen(
+          userId: userId,
+          userName: Common.userData.value?.payload?.fullName,
+        ),
+      ),
+    );
   }
 
   TradingProcessController _processController() {
@@ -286,6 +304,14 @@ class MoreScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _buildTradingAppTile(context),
+                const SizedBox(height: 12),
+                _buildTile(
+                  icon: Icons.verified_user_outlined,
+                  title: 'My Analyst Subscriptions',
+                  subtitle:
+                      'Your SEBI-registered analyst subscriptions and validity',
+                  onTap: () => _openAnalystSubscriptions(context),
+                ),
                 const SizedBox(height: 12),
                 _buildTile(
                   icon: Icons.play_lesson_outlined,

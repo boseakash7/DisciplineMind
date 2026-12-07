@@ -28,9 +28,12 @@ class TradeAccuracyRing extends StatelessWidget {
     final target = (percent / 100).clamp(0.0, 1.0);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final effectiveTrack = trackColor ?? (isDark ? const Color(0xFF38354A) : const Color(0xFFE5E2F4));
+    final effectiveTrack =
+        trackColor ??
+        (isDark ? const Color(0xFF38354A) : const Color(0xFFE5E2F4));
     final effectiveColor = color ?? const Color(0xFF6D28D9);
-    final effectiveTextColor = textColor ?? (isDark ? Colors.white : const Color(0xFF221B66));
+    final effectiveTextColor =
+        textColor ?? (isDark ? Colors.white : const Color(0xFF221B66));
 
     return TweenAnimationBuilder<double>(
       key: ValueKey<double>(target),

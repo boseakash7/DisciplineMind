@@ -44,7 +44,7 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
           "Price Alerts",
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: isDark?Colors.white:Colors.black
+            color: isDark ? Colors.white : Colors.black,
           ),
         ),
         elevation: 0,
@@ -124,9 +124,7 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
     final parsed = double.tryParse(raw);
     if (parsed == null) return raw;
     final fixed = parsed.toStringAsFixed(2);
-    return fixed.endsWith('.00')
-        ? fixed.substring(0, fixed.length - 3)
-        : fixed;
+    return fixed.endsWith('.00') ? fixed.substring(0, fixed.length - 3) : fixed;
   }
 
   String _cleanStatus(String status) {
@@ -240,11 +238,15 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark?Color(0XFF1E282A):colorScheme.surfaceContainerLow, // or surfaceVariant
+        color: isDark
+            ? Color(0XFF1E282A)
+            : colorScheme.surfaceContainerLow, // or surfaceVariant
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.3 : 0.05),
+            color: Colors.black.withOpacity(
+              theme.brightness == Brightness.dark ? 0.3 : 0.05,
+            ),
             blurRadius: 10,
             offset: const Offset(0, 6),
           ),
@@ -278,8 +280,7 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
                       alert.tradingsymbol ?? '-',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
-            color: isDark?Colors.white:Colors.black
-
+                        color: isDark ? Colors.white : Colors.black,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -300,7 +301,10 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.purple.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -318,7 +322,11 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
             const SizedBox(height: 10),
           ] else
             const SizedBox(height: 4),
-          _kv('Trade ID', alert.tradeId?.isNotEmpty == true ? alert.tradeId! : '-', theme),
+          _kv(
+            'Trade ID',
+            alert.tradeId?.isNotEmpty == true ? alert.tradeId! : '-',
+            theme,
+          ),
           if (isGtt)
             _kv('GTT', '₹$gtt', theme, valueColor: Colors.purple.shade700)
           else ...[
@@ -326,7 +334,11 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
             _kv('Lower', '₹$lower', theme, valueColor: Colors.red.shade700),
           ],
           _kv('Created', _formatTimestamp(alert.createdAt), theme),
-          _kv('Alert ID', alert.id?.isNotEmpty == true ? alert.id! : '-', theme),
+          _kv(
+            'Alert ID',
+            alert.id?.isNotEmpty == true ? alert.id! : '-',
+            theme,
+          ),
         ],
       ),
     );
@@ -338,16 +350,24 @@ class _AlertsMainScreenState extends State<AlertsMainScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.notifications_none, size: 64, color: colorScheme.onSurfaceVariant),
+          Icon(
+            Icons.notifications_none,
+            size: 64,
+            color: colorScheme.onSurfaceVariant,
+          ),
           const SizedBox(height: 12),
           Text(
             "No alerts yet",
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
             "No active price alerts right now",
-            style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),

@@ -58,6 +58,20 @@ class ApiUrl {
   /// Coin order history (GET, JSON: ?user_id=).
   static const String coinOrdersHistory = "coin-orders/history";
 
+  // --------------------------------------------------------------- analysts
+  /// Active analysts for the setup flow (GET, JSON).
+  static const String analysts = "analysts";
+
+  /// Analyst profile with its active packages (GET, JSON: ?analyst_id=).
+  static const String analystDetails = "analyst/details";
+
+  /// Direct subscription activation (POST JSON: user_id, analyst_id,
+  /// package_id). No payment or token debit happens server side yet.
+  static const String analystSubscribe = "analyst/subscribe";
+
+  /// Subscription history, newest first (GET, JSON: ?user_id=).
+  static const String analystSubscriptions = "analyst/subscriptions";
+
   static const String getMessagesByUser = "messages/get-by-user";
   static const String gttAlertCreate = "gtt/alert/create";
   static const String tradeLivePrice = "trade/live-price";

@@ -232,8 +232,9 @@ class _SetAlertDetailScreenState extends State<SetAlertDetailScreen> {
   }
 
   Widget _activeAlertMessage() {
-    final isSameInstrument =
-        alertController.hasAlertForInstrument(instrumentKey);
+    final isSameInstrument = alertController.hasAlertForInstrument(
+      instrumentKey,
+    );
     final message = isSameInstrument
         ? "You already have an alert for this instrument."
         : "You can only create ${AlertController.maxAlertInstruments} alerts. Delete one to add new.";
@@ -286,18 +287,23 @@ class _SetAlertDetailScreenState extends State<SetAlertDetailScreen> {
                 final currentPriceValue =
                     alertController.instrumentData.value?.lastPrice ?? 0;
                 if (upperVal <= currentPriceValue) {
-                  AppToast.showToast("Upper price must be greater than current price");
+                  AppToast.showToast(
+                    "Upper price must be greater than current price",
+                  );
                   return;
                 }
                 if (lowerVal >= currentPriceValue) {
-                  AppToast.showToast("Lower price must be less than current price");
+                  AppToast.showToast(
+                    "Lower price must be less than current price",
+                  );
                   return;
                 }
 
                 showGenericPopup(
                   context: Get.context!,
                   heading: "Create Alert",
-                  subtitle: "Create alerts for upper ₹${upper} and lower ₹${lower}?",
+                  subtitle:
+                      "Create alerts for upper ₹${upper} and lower ₹${lower}?",
                   yesButtonTitle: "Create",
                   noButtonTitle: "Cancel",
                   onYesPress: () async {

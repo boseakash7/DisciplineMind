@@ -6,16 +6,17 @@ class DisciplineMindIntroScreen extends StatefulWidget {
   const DisciplineMindIntroScreen({super.key});
 
   @override
-  State<DisciplineMindIntroScreen> createState() => _DisciplineMindIntroScreenState();
+  State<DisciplineMindIntroScreen> createState() =>
+      _DisciplineMindIntroScreenState();
 }
 
 class _DisciplineMindIntroScreenState extends State<DisciplineMindIntroScreen>
     with TickerProviderStateMixin {
-  
   late final AnimationController _controller;
   late final List<Animation<double>> _animations;
 
-  bool _isDark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
 
   @override
   void initState() {
@@ -70,7 +71,11 @@ class _DisciplineMindIntroScreenState extends State<DisciplineMindIntroScreen>
               // Sparkle Icon
               FadeTransition(
                 opacity: _animations[0],
-                child: const Icon(Icons.auto_awesome, size: 42, color: AppColors.primary),
+                child: const Icon(
+                  Icons.auto_awesome,
+                  size: 42,
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(height: 20),
 
@@ -131,7 +136,9 @@ class _DisciplineMindIntroScreenState extends State<DisciplineMindIntroScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     padding: const EdgeInsets.symmetric(vertical: 18),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: const Text(
                     'TAKE A TEST',
@@ -150,7 +157,12 @@ class _DisciplineMindIntroScreenState extends State<DisciplineMindIntroScreen>
     );
   }
 
-  Widget _buildAnimatedPoint(int number, String text, Animation<double> animation, Color subtitleColor) {
+  Widget _buildAnimatedPoint(
+    int number,
+    String text,
+    Animation<double> animation,
+    Color subtitleColor,
+  ) {
     return FadeTransition(
       opacity: animation,
       child: SlideTransition(
@@ -163,7 +175,11 @@ class _DisciplineMindIntroScreenState extends State<DisciplineMindIntroScreen>
           children: [
             Text(
               "$number. ",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: subtitleColor),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: subtitleColor,
+              ),
             ),
             Expanded(
               child: Text(

@@ -1985,7 +1985,6 @@ class ChatController extends GetxController {
     if (msg.tradeId.isEmpty) {
       AppToast.showToast('Missing trade id');
       return;
-      
     }
     try {
       final api = Get.isRegistered<ApiService>()

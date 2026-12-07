@@ -3,6 +3,7 @@ import 'package:discipline_mind/ui/widgets/app_motion.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:discipline_mind/controller/analyst_subscription_controller.dart';
 import 'package:discipline_mind/services/api/api_services.dart';
 import 'package:discipline_mind/services/api/api_url.dart';
 import 'package:discipline_mind/services/app_block_preferences_service.dart';
@@ -11,6 +12,8 @@ import 'package:discipline_mind/services/native_app_block_service.dart';
 import 'package:discipline_mind/services/trading_apps_service.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/services/app_url_launcher.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscription_step.dart';
+import 'package:discipline_mind/ui/main_home/widgets/setup_step_header.dart';
 import 'package:discipline_mind/ui/widgets/app_toast.dart';
 import 'package:discipline_mind/ui/widgets/broker_catalog.dart';
 import 'package:flutter/material.dart';
@@ -58,8 +61,21 @@ class TradingProcessScreen extends StatefulWidget {
 class _TradingProcessScreenState extends State<TradingProcessScreen>
     with WidgetsBindingObserver {
   late final PageController _pageController = PageController(
-    initialPage: widget.skipWelcome ? 1 : 0,
+    initialPage: widget.skipWelcome ? _segmentPage : _welcomePage,
   );
+
+  /// False when another screen already owns the analyst controller, so this
+  /// screen reuses it instead of replacing (and later deleting) it.
+  late final bool _ownsAnalystSubscription =
+      !Get.isRegistered<AnalystSubscriptionController>(tag: widget.userId);
+
+  late final AnalystSubscriptionController _analystSubscription =
+      _ownsAnalystSubscription
+      ? Get.put(
+          AnalystSubscriptionController(userId: widget.userId),
+          tag: widget.userId,
+        )
+      : Get.find<AnalystSubscriptionController>(tag: widget.userId);
   final TextEditingController _capitalController = TextEditingController();
   final FocusNode _capitalFocusNode = FocusNode();
 
@@ -95,10 +111,28 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   static const int maxCapital = 999999999;
 
   // ============================================================
+  // PAGES
+  //
+  // Every page after the welcome screen is a numbered step, so the page
+  // index doubles as the "Step x of 8" number.
+  // ============================================================
+
+  static const int _welcomePage = 0;
+  static const int _segmentPage = 1;
+  static const int _instrumentPage = 2;
+  static const int _setupPage = 3;
+  static const int _analystPage = 4;
+  static const int _capitalPage = 5;
+  static const int _brokerPage = 6;
+  static const int _overlayPermissionPage = 7;
+  static const int _usagePermissionPage = 8;
+  static const int _successPage = 9;
+
+  // ============================================================
   // STATE
   // ============================================================
 
-  late int currentPage = widget.skipWelcome ? 1 : 0;
+  late int currentPage = widget.skipWelcome ? _segmentPage : _welcomePage;
 
   String? tradingSegment;
   String? instrument;
@@ -197,6 +231,9 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     _pageController.dispose();
     _capitalController.dispose();
     _capitalFocusNode.dispose();
+    if (_ownsAnalystSubscription) {
+      Get.delete<AnalystSubscriptionController>(tag: widget.userId);
+    }
     super.dispose();
   }
 
@@ -247,7 +284,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
       // Only advance / warn based on whichever permission step the user
       // is actually sitting on right now.
-      if (currentPage == 6) {
+      if (currentPage == _overlayPermissionPage) {
         if (newOverlay) {
           nextPage();
         } else if (showToastIfMissing) {
@@ -255,7 +292,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
             'Please grant the "Display over other apps" permission.',
           );
         }
-      } else if (currentPage == 7) {
+      } else if (currentPage == _usagePermissionPage) {
         if (newUsage) {
           nextPage();
         } else if (showToastIfMissing) {
@@ -291,27 +328,34 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   // ============================================================
   // NAVIGATION
   //
-  // Pages: 0 = Welcome, 1 = Segment, 2 = Instrument, 3 = Setup,
-  // 4 = Capital, 5 = Broker, 6/7 = Permissions (steps 6 and 7), 8 = Success.
+  // Pages: Welcome, Segment, Instrument, Setup, Analyst, Capital, Broker,
+  // Permissions (two pages) and Success. See the page constants above.
   // ============================================================
 
   void nextPage() {
     if (!mounted) return;
-    if (currentPage >= 8) return;
+    if (currentPage >= _successPage) return;
 
-    if (currentPage == 4 && !_capitalStepValid) {
+    if (currentPage == _capitalPage && !_capitalStepValid) {
       setState(() {});
+      return;
+    }
+
+    if (currentPage == _analystPage && !_analystSubscription.isSubscribed) {
+      AppToast.showToast('Please subscribe to an analyst to continue');
       return;
     }
 
     var next = currentPage + 1;
 
     if (Platform.isAndroid) {
-      if (next == 6 && _hasOverlay) next = 7;
-      if (next == 7 && _hasUsage) next = 8;
-    } else if (next == 6) {
+      if (next == _overlayPermissionPage && _hasOverlay) {
+        next = _usagePermissionPage;
+      }
+      if (next == _usagePermissionPage && _hasUsage) next = _successPage;
+    } else if (next == _overlayPermissionPage) {
       // No permission steps needed off Android.
-      next = 8;
+      next = _successPage;
     }
 
     setState(() {
@@ -329,13 +373,26 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   void previousPage() {
     if (!mounted) return;
-    final floor = widget.skipWelcome ? 1 : 0;
+
+    // The analyst step runs its own sub-flow; let it unwind first.
+    if (currentPage == _analystPage && _analystSubscription.stepBack()) {
+      return;
+    }
+
+    final floor = widget.skipWelcome ? _segmentPage : _welcomePage;
     if (currentPage <= floor) return;
 
     var previous = currentPage - 1;
 
-    if (!Platform.isAndroid && (previous == 6 || previous == 7)) {
-      previous = 5;
+    if (!Platform.isAndroid &&
+        (previous == _overlayPermissionPage ||
+            previous == _usagePermissionPage)) {
+      previous = _brokerPage;
+    }
+
+    // Re-entering the analyst step always lands on the directory.
+    if (previous == _analystPage) {
+      _analystSubscription.showDirectory();
     }
 
     setState(() {
@@ -357,7 +414,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   @override
   Widget build(BuildContext context) {
-    final floor = widget.skipWelcome ? 1 : 0;
+    final floor = widget.skipWelcome ? _segmentPage : _welcomePage;
 
     // Intercept the system back button / predictive-back gesture so that,
     // while inside this multi-step flow, it steps back one page instead
@@ -382,6 +439,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
               _step1Screen(),
               _step2Screen(),
               _setupSelectionScreen(),
+              _analystScreen(),
               _followsZenoSignals ? _zenoCapitalScreen() : _step3Screen(),
               _step4Screen(),
               _permissionStep1Screen(),
@@ -562,7 +620,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _step1Screen() {
     return _normalStep(
-      step: 1,
+      step: _segmentPage,
       title: 'Trading Segment',
       subtitle: 'Choose how you want to trade',
       onNext: () {
@@ -599,7 +657,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _step2Screen() {
     return _normalStep(
-      step: 2,
+      step: _instrumentPage,
       title: 'Select Instrument',
       subtitle: 'Choose the index you want to trade',
       onNext: () {
@@ -763,7 +821,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _setupSelectionScreen() {
     return _referenceStep(
-      step: 3,
+      step: _setupPage,
       title: 'Select Trading Setup',
       subtitle: 'Choose how you want to get your trade setups',
       stickyNext: true,
@@ -1028,9 +1086,22 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     );
   }
 
+  // ============================================================
+  // STEP 4 — ANALYST SUBSCRIPTION
+  // ============================================================
+
+  Widget _analystScreen() {
+    return AnalystSubscriptionStep(
+      controller: _analystSubscription,
+      stepIndex: _analystPage,
+      onBack: previousPage,
+      onCompleted: nextPage,
+    );
+  }
+
   Widget _zenoCapitalScreen() {
     return _referenceStep(
-      step: 4,
+      step: _capitalPage,
       capital: true,
       title: 'Trading Capital',
       subtitle:
@@ -1214,7 +1285,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _step3Screen() {
     return _normalStep(
-      step: 4,
+      step: _capitalPage,
       title: 'Trading Capital & Rules',
       subtitle: 'Set your capital and trading discipline',
       onNext: () {
@@ -1691,7 +1762,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _step4Screen() {
     return _normalStep(
-      step: 5,
+      step: _brokerPage,
       title: 'Select Your Broker App',
       subtitle:
           'Choose the trading app you use. Zeno AI will monitor '
@@ -1718,7 +1789,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   Widget _permissionStep1Screen() {
     return _permissionPageLayout(
       key: const ValueKey('perm1'),
-      step: 6,
+      step: _overlayPermissionPage,
       title: 'Enable Permission 1',
       subtitle: '[ Display over the Top ]',
       description:
@@ -1941,7 +2012,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: _header(7),
+          child: _header(_usagePermissionPage),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -2956,12 +3027,22 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         ? Get.find<ApiService>()
         : Get.put(ApiService());
 
+    // The backend derives analyst + package from the active subscriptions
+    // and sets trading_setup_type to `analyst_subscription` itself. One or
+    // two ids go over as a single comma-separated field.
+    final analystSubscriptionIds = _analystSubscription.activeSubscriptionIds;
+
     final fields = <String, String>{
       'user_id': widget.userId,
+      if (analystSubscriptionIds.isNotEmpty)
+        'analyst_subscription_ids': analystSubscriptionIds.join(','),
       'trading_segment': (tradingSegment ?? 'options').toLowerCase(),
-      'trading_setup_type': _followsZenoSignals
-          ? 'zeno_ai_signals'
-          : 'own_setup',
+      // Left out when analysts are selected: the backend sets the type to
+      // `analyst_subscription` once it has validated the ids.
+      if (analystSubscriptionIds.isEmpty)
+        'trading_setup_type': _followsZenoSignals
+            ? 'zeno_ai_signals'
+            : 'own_setup',
       'instrument': instrument ?? 'NIFTY 50',
       'trading_capital': tradingCapital.toString(),
       'trades_per_day': (_effectiveTradesPerDay ?? 1).toString(),
@@ -3067,51 +3148,16 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   }
 
   Widget _header(int step, {bool reference = false}) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                onPressed: previousPage,
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 17,
-                  color: ink,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                'Step $step of 7',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: reference ? 'Roboto' : null,
-                  fontSize: reference ? 16 : _Type.sectionTitle,
-                  fontWeight: reference ? FontWeight.w500 : FontWeight.w700,
-                  color: ink,
-                ),
-              ),
-            ),
-            const SizedBox(width: 30),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: LinearProgressIndicator(
-            value: step / 7,
-            minHeight: 5,
-            backgroundColor: const Color(0xFFE4E2EB),
-            valueColor: AlwaysStoppedAnimation<Color>(
-              reference ? _referencePurple : purple,
-            ),
-          ),
-        ),
-      ],
+    return SetupStepHeader(
+      step: SetupFlowStep(step),
+      onBack: previousPage,
+      accent: reference ? _referencePurple : purple,
+      titleStyle: TextStyle(
+        fontFamily: reference ? 'Roboto' : null,
+        fontSize: reference ? 16 : _Type.sectionTitle,
+        fontWeight: reference ? FontWeight.w500 : FontWeight.w700,
+        color: ink,
+      ),
     );
   }
 

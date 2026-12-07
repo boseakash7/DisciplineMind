@@ -33,7 +33,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
       final isDark = ThemeService().isDarkMode;
 
       return Scaffold(
-        backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+        backgroundColor: isDark
+            ? AppColors.darkBackground
+            : AppColors.lightBackground,
         appBar: AppBar(
           elevation: 0,
           leading: Padding(
@@ -48,7 +50,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 child: Icon(
                   Icons.arrow_back,
                   size: 20,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.lightTextPrimary,
                 ),
               ),
               onPressed: () => Navigator.pop(context),
@@ -59,7 +63,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w900,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+              color: isDark
+                  ? AppColors.darkTextPrimary
+                  : AppColors.lightTextPrimary,
             ),
           ),
           centerTitle: false,
@@ -83,7 +89,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : Colors.grey.shade700,
                             height: 1.5,
                           ),
                         ),
@@ -105,19 +113,22 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                           width: 90,
                           height: 90,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              color: Colors.deepPurple.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.psychology,
-                              size: 50,
-                              color: Colors.deepPurple.shade400,
-                            ),
-                          ),
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                width: 80,
+                                height: 80,
+                                decoration: BoxDecoration(
+                                  color: Colors.deepPurple.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.psychology,
+                                  size: 50,
+                                  color: Colors.deepPurple.shade400,
+                                ),
+                              ),
                         ),
                       ),
                     ),
@@ -131,16 +142,19 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 context: context,
                 protocolNumber: 1,
                 title: 'Process Over Everything',
-                description: 'Follow a clear, defined process.\nAll setups come from SEBI-registered\nExpert Analysts.',
+                description:
+                    'Follow a clear, defined process.\nAll setups come from SEBI-registered\nExpert Analysts.',
                 subTitle: 'Create a Process. Follow it Consistently.',
-                detailedDesc: 'A clear process is your edge in the markets. Without a process, decisions are random. With a process, every decision becomes intentional and repeatable.',
+                detailedDesc:
+                    'A clear process is your edge in the markets. Without a process, decisions are random. With a process, every decision becomes intentional and repeatable.',
                 bulletPoints: [
                   'Define your trading process based on proven rules that suit your style and goals.',
                   'Be consistent in following it, trade after trade, without exceptions.',
                   'Your setup can be an expert\'s analysis setup (SEBI-registered) or your own tested setup.',
-                  'The key is not the setup, the key is how consistently you execute your process.'
+                  'The key is not the setup, the key is how consistently you execute your process.',
                 ],
-                rememberText: 'Your process is your protection.\nBuild it. Follow it. Trust it.',
+                rememberText:
+                    'Your process is your protection.\nBuild it. Follow it. Trust it.',
                 imagePath: 'assets/1_img.png',
                 icon: Icons.explore_outlined,
                 accentColor: const Color(0xFF1E9E5B),
@@ -160,16 +174,19 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 context: context,
                 protocolNumber: 2,
                 title: 'Cut the Noise',
-                description: 'Follow only one process.\nAvoid live market data, tips,\nand social media distractions.',
+                description:
+                    'Follow only one process.\nAvoid live market data, tips,\nand social media distractions.',
                 subTitle: 'Focus Entirely. Block All Distractions.',
-                detailedDesc: 'External noise ruins your trading psychology. By cutting out live chat groups, random tips, and multiple charts, you preserve your mental capital for flawless execution.',
+                detailedDesc:
+                    'External noise ruins your trading psychology. By cutting out live chat groups, random tips, and multiple charts, you preserve your mental capital for flawless execution.',
                 bulletPoints: [
                   'Mute or leave group channels that broadcast random trading opinions during market hours.',
                   'Stick exclusively to your single source of process without second-guessing.',
                   'Avoid looking at continuous live PnL or flashing ticker data if it causes anxiety.',
-                  'Discipline is built in silence, not in the chaos of social media hype.'
+                  'Discipline is built in silence, not in the chaos of social media hype.',
                 ],
-                rememberText: 'Noise builds doubt. Silence builds execution.\nProtect your focus.',
+                rememberText:
+                    'Noise builds doubt. Silence builds execution.\nProtect your focus.',
                 imagePath: 'assets/2_img.png',
                 icon: Icons.notifications_off_outlined,
                 accentColor: const Color(0xFFE0522A),
@@ -178,7 +195,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                   width: 86,
                   height: 52,
                   child: CustomPaint(
-                    painter: _WaveformPainter(color: const Color(0xFFE0522A).withValues(alpha: 0.14)),
+                    painter: _WaveformPainter(
+                      color: const Color(0xFFE0522A).withValues(alpha: 0.14),
+                    ),
                   ),
                 ),
                 isDark: isDark,
@@ -188,16 +207,19 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 context: context,
                 protocolNumber: 3,
                 title: 'Trust the Process',
-                description: 'Stick to the plan.\nStart in Believe Mode,\nobserve and build conviction.',
+                description:
+                    'Stick to the plan.\nStart in Believe Mode,\nobserve and build conviction.',
                 subTitle: 'Stay Composed. Let the Setup Work.',
-                detailedDesc: 'Every verified setup needs room to breathe. Switching setups after a few minor losses destroys long-term probability. Stay in Believe Mode and accumulate data.',
+                detailedDesc:
+                    'Every verified setup needs room to breathe. Switching setups after a few minor losses destroys long-term probability. Stay in Believe Mode and accumulate data.',
                 bulletPoints: [
                   'Commit to your chosen rules for a fixed batch of trades to judge them fairly.',
                   'Accept small losses as a regular cost of business in trading.',
                   'Observe the process objectively rather than judging by a single outcome.',
-                  'Conviction is earned by surviving standard market variations calmly.'
+                  'Conviction is earned by surviving standard market variations calmly.',
                 ],
-                rememberText: 'Consistency lives in statistics, not emotions.\nTrust the numbers.',
+                rememberText:
+                    'Consistency lives in statistics, not emotions.\nTrust the numbers.',
                 imagePath: 'assets/3_img.png',
                 icon: Icons.verified_user_outlined,
                 accentColor: const Color(0xFF2F6FED),
@@ -217,16 +239,19 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 context: context,
                 protocolNumber: 4,
                 title: 'Step-up Gradually',
-                description: 'Increase position sizing gradually\nas your MCT Score improves.\nGrow with discipline.',
+                description:
+                    'Increase position sizing gradually\nas your MCT Score improves.\nGrow with discipline.',
                 subTitle: 'Scale Intelligently. Earn Your Leverage.',
-                detailedDesc: 'Scaling up your capital before mastering discipline is financial suicide. Let your discipline score prove that your mind can handle higher size before risking more.',
+                detailedDesc:
+                    'Scaling up your capital before mastering discipline is financial suicide. Let your discipline score prove that your mind can handle higher size before risking more.',
                 bulletPoints: [
                   'Keep position sizes small and static during your learning phase.',
                   'Only increase size after maintaining a high MCT discipline score consistently.',
                   'If rules are broken, immediately step down to standard basic size.',
-                  'Sustainable growth is a marathon of consistency, not a single sprint.'
+                  'Sustainable growth is a marathon of consistency, not a single sprint.',
                 ],
-                rememberText: 'Earn the right to trade bigger through discipline.\nScale with stats.',
+                rememberText:
+                    'Earn the right to trade bigger through discipline.\nScale with stats.',
                 imagePath: 'assets/4_img.png',
                 icon: Icons.stacked_line_chart,
                 accentColor: const Color(0xFF7C5CFC),
@@ -235,7 +260,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                   width: 76,
                   height: 60,
                   child: CustomPaint(
-                    painter: _GrowthChartPainter(color: const Color(0xFF7C5CFC).withValues(alpha: 0.16)),
+                    painter: _GrowthChartPainter(
+                      color: const Color(0xFF7C5CFC).withValues(alpha: 0.16),
+                    ),
                   ),
                 ),
                 isDark: isDark,
@@ -245,16 +272,19 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                 context: context,
                 protocolNumber: 5,
                 title: 'Be True',
-                description: 'Use one broker app.\nBe honest with your inputs.\nTransparency builds transformation.',
+                description:
+                    'Use one broker app.\nBe honest with your inputs.\nTransparency builds transformation.',
                 subTitle: 'Complete Honesty. No Hidden Trades.',
-                detailedDesc: 'True transformation begins with absolute transparency. Hiding losses or trading on multiple unofficial broker platforms keeps you stuck in destructive habits.',
+                detailedDesc:
+                    'True transformation begins with absolute transparency. Hiding losses or trading on multiple unofficial broker platforms keeps you stuck in destructive habits.',
                 bulletPoints: [
                   'Consolidate your tracking onto a single, main authorized broker account.',
                   'Log every single trade, entry, exit, and mistake accurately in your journal.',
                   'Never hide revenge trades or rule breaks; acknowledge them to fix them.',
-                  'Radical self-honesty is the fast track to professional trading maturity.'
+                  'Radical self-honesty is the fast track to professional trading maturity.',
                 ],
-                rememberText: 'You can lie to others, but never to your equity curve.\nBe transparent.',
+                rememberText:
+                    'You can lie to others, but never to your equity curve.\nBe transparent.',
                 imagePath: 'assets/5_img.png',
                 icon: Icons.diamond_outlined,
                 accentColor: const Color(0xFFD79A1E),
@@ -289,7 +319,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w500,
-                                color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : const Color(0xFF6B7280),
                               ),
                             ),
                           ),
@@ -301,7 +333,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : const Color(0xFF6B7280),
                         ),
                       ),
                     ],
@@ -322,9 +356,7 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
 
     return Row(
       children: [
-        const Expanded(
-          child: Divider(color: dividerColor, thickness: 1),
-        ),
+        const Expanded(child: Divider(color: dividerColor, thickness: 1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
@@ -360,9 +392,7 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
             ],
           ),
         ),
-        const Expanded(
-          child: Divider(color: dividerColor, thickness: 1),
-        ),
+        const Expanded(child: Divider(color: dividerColor, thickness: 1)),
       ],
     );
   }
@@ -428,13 +458,17 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                   Container(
                     width: 4.5,
                     decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF0F0F0),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : const Color(0xFFF0F0F0),
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   // Animated progress line (One-by-one staggering)
                   FutureBuilder(
-                    future: Future.delayed(Duration(milliseconds: (protocolNumber - 1) * 800)),
+                    future: Future.delayed(
+                      Duration(milliseconds: (protocolNumber - 1) * 800),
+                    ),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
                         return const SizedBox.shrink();
@@ -463,11 +497,7 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
               ),
             ),
             // Right-side watermark illustration
-            Positioned(
-              right: 12,
-              bottom: 8,
-              child: watermark,
-            ),
+            Positioned(right: 12, bottom: 8, child: watermark),
             // Card Content
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
@@ -497,7 +527,10 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3.5,
+                          ),
                           decoration: BoxDecoration(
                             color: badgeBgColor,
                             borderRadius: BorderRadius.circular(6),
@@ -518,7 +551,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1E1F2E),
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : const Color(0xFF1E1F2E),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -527,7 +562,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
-                            color: isDark ? AppColors.darkTextSecondary : const Color(0xFF5A5E71),
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : const Color(0xFF5A5E71),
                             height: 1.35,
                           ),
                         ),
@@ -567,7 +604,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: Dialog(
               insetPadding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
@@ -581,7 +620,6 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               ClipOval(
@@ -590,15 +628,22 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                                   width: 62,
                                   height: 62,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => Container(
-                                    width: 62,
-                                    height: 62,
-                                    decoration: BoxDecoration(
-                                      color: accentColor.withValues(alpha: 0.1),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(icon, color: accentColor, size: 30),
-                                  ),
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
+                                        width: 62,
+                                        height: 62,
+                                        decoration: BoxDecoration(
+                                          color: accentColor.withValues(
+                                            alpha: 0.1,
+                                          ),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          icon,
+                                          color: accentColor,
+                                          size: 30,
+                                        ),
+                                      ),
                                 ),
                               ),
                               const SizedBox(width: 14),
@@ -607,7 +652,10 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3.5,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: badgeBgColor,
                                         borderRadius: BorderRadius.circular(6),
@@ -628,7 +676,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                                       style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w900,
-                                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                                        color: isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.lightTextPrimary,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -651,7 +701,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.5,
-                              color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                              color: isDark
+                                  ? AppColors.darkTextPrimary
+                                  : AppColors.lightTextPrimary,
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -665,7 +717,10 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Divider(color: accentColor.withValues(alpha: 0.2), thickness: 1),
+                          Divider(
+                            color: accentColor.withValues(alpha: 0.2),
+                            thickness: 1,
+                          ),
                           const SizedBox(height: 12),
                           Column(
                             children: bulletPoints.map((point) {
@@ -676,7 +731,11 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                                   children: [
                                     Padding(
                                       padding: const EdgeInsets.only(top: 5),
-                                      child: Icon(Icons.circle, size: 5, color: accentColor),
+                                      child: Icon(
+                                        Icons.circle,
+                                        size: 5,
+                                        color: accentColor,
+                                      ),
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
@@ -685,7 +744,9 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           height: 1.4,
-                                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade800,
+                                          color: isDark
+                                              ? AppColors.darkTextSecondary
+                                              : Colors.grey.shade800,
                                         ),
                                       ),
                                     ),
@@ -700,23 +761,32 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                             decoration: BoxDecoration(
                               color: accentColor.withValues(alpha: 0.05),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: accentColor.withValues(alpha: 0.1)),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.1),
+                              ),
                             ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(Icons.track_changes, color: accentColor, size: 20),
+                                Icon(
+                                  Icons.track_changes,
+                                  color: accentColor,
+                                  size: 20,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'Remember:',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w900,
-                                          color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                                          color: isDark
+                                              ? AppColors.darkTextPrimary
+                                              : AppColors.lightTextPrimary,
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -747,10 +817,15 @@ class _MctProtocolsScreenState extends State<MctProtocolsScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
+                            color: (isDark ? Colors.white : Colors.black)
+                                .withValues(alpha: 0.05),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.close, size: 20, color: isDark ? Colors.white70 : Colors.black54),
+                          child: Icon(
+                            Icons.close,
+                            size: 20,
+                            color: isDark ? Colors.white70 : Colors.black54,
+                          ),
                         ),
                       ),
                     ),

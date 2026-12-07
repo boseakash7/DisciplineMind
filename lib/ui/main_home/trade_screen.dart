@@ -94,8 +94,11 @@ class _TradesScreenState extends State<TradesScreen>
     final start = (index * _staggerStep).clamp(0.0, 0.72);
     final end = (start + _sectionSpan).clamp(0.0, 1.0);
     if (end <= start) return _entranceController.value;
-    final t = Interval(start, end, curve: Curves.easeOutCubic)
-        .transform(_entranceController.value);
+    final t = Interval(
+      start,
+      end,
+      curve: Curves.easeOutCubic,
+    ).transform(_entranceController.value);
     return t.clamp(0.0, 1.0);
   }
 
@@ -126,7 +129,8 @@ class _TradesScreenState extends State<TradesScreen>
     if (upper == 'BM' || lowerName.contains('believe')) {
       return Icons.psychology_outlined; // Brain for Believe Mode
     } else if (upper == 'AP' || upper == 'AM' || lowerName.contains('purple')) {
-      return Icons.workspace_premium_outlined; // Trophy/Medal for Achieve Purple
+      return Icons
+          .workspace_premium_outlined; // Trophy/Medal for Achieve Purple
     } else if (upper == 'AO' || lowerName.contains('olive')) {
       return Icons.track_changes_outlined; // Target for Achieve Olive
     } else if (upper == 'AA' || lowerName.contains('amber')) {
@@ -225,8 +229,12 @@ class _TradesScreenState extends State<TradesScreen>
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? const Color(0xFF1E1B2E) : Colors.white;
-    final innerCardBg = isDark ? const Color(0xFF272338) : const Color(0xFFF8F7FD);
-    final borderColor = isDark ? const Color(0xFF332F49) : const Color(0xFFF1EEFA);
+    final innerCardBg = isDark
+        ? const Color(0xFF272338)
+        : const Color(0xFFF8F7FD);
+    final borderColor = isDark
+        ? const Color(0xFF332F49)
+        : const Color(0xFFF1EEFA);
     final labelColor = isDark ? Colors.white70 : const Color(0xFF64748B);
     final digitsColor = isDark ? Colors.white : const Color(0xFF221B66);
     const brandPurple = Color(0xFF6D28D9);
@@ -293,7 +301,9 @@ class _TradesScreenState extends State<TradesScreen>
                 Container(
                   width: 1,
                   height: 38,
-                  color: isDark ? const Color(0xFF38354A) : const Color(0xFFEBE6F8),
+                  color: isDark
+                      ? const Color(0xFF38354A)
+                      : const Color(0xFFEBE6F8),
                 ),
                 const SizedBox(width: 14),
                 // Total Wins
@@ -394,7 +404,9 @@ class _TradesScreenState extends State<TradesScreen>
                   children: [
                     Expanded(
                       child: Divider(
-                        color: isDark ? const Color(0xFF38354A) : const Color(0xFFE2E0F2),
+                        color: isDark
+                            ? const Color(0xFF38354A)
+                            : const Color(0xFFE2E0F2),
                         thickness: 1,
                       ),
                     ),
@@ -429,7 +441,9 @@ class _TradesScreenState extends State<TradesScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Divider(
-                        color: isDark ? const Color(0xFF38354A) : const Color(0xFFE2E0F2),
+                        color: isDark
+                            ? const Color(0xFF38354A)
+                            : const Color(0xFFE2E0F2),
                         thickness: 1,
                       ),
                     ),
@@ -468,7 +482,9 @@ class _TradesScreenState extends State<TradesScreen>
                     Container(
                       width: 1,
                       height: 34,
-                      color: isDark ? const Color(0xFF38354A) : const Color(0xFFE2E0F2),
+                      color: isDark
+                          ? const Color(0xFF38354A)
+                          : const Color(0xFFE2E0F2),
                     ),
                     const SizedBox(width: 14),
                     // MCT Average
@@ -512,7 +528,9 @@ class _TradesScreenState extends State<TradesScreen>
   Widget _buildEmptyStateCard() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? const Color(0xFF1E1B2E) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF332F49) : const Color(0xFFF1EEFA);
+    final borderColor = isDark
+        ? const Color(0xFF332F49)
+        : const Color(0xFFF1EEFA);
 
     return Container(
       width: double.infinity,
@@ -653,7 +671,10 @@ class _TradesScreenState extends State<TradesScreen>
     );
   }
 
-  List<Widget> _tradeCardsFromApi(List<DmtHitTrade> trades, {int baseIndex = 6}) {
+  List<Widget> _tradeCardsFromApi(
+    List<DmtHitTrade> trades, {
+    int baseIndex = 6,
+  }) {
     return trades
         .asMap()
         .entries
@@ -662,7 +683,9 @@ class _TradesScreenState extends State<TradesScreen>
             baseIndex + entry.key.clamp(0, 6),
             ExpandableTradeCard(
               cardColor: _selectedColor(),
-              key: ValueKey('hit_trade_${entry.value.alertId}_${entry.value.tradeId}'),
+              key: ValueKey(
+                'hit_trade_${entry.value.alertId}_${entry.value.tradeId}',
+              ),
               title: entry.value.displayTitle,
               date: entry.value.displayDate,
               profit: entry.value.isProfitable,
@@ -695,7 +718,8 @@ class _TradesScreenState extends State<TradesScreen>
     if (_levelDropdownOverlay != null) return;
     if (_levelsService.levels.isEmpty) return;
 
-    final renderBox = _levelFieldKey.currentContext?.findRenderObject() as RenderBox?;
+    final renderBox =
+        _levelFieldKey.currentContext?.findRenderObject() as RenderBox?;
     if (renderBox == null) return;
     final fieldSize = renderBox.size;
     final overlayState = Overlay.of(context);
@@ -739,8 +763,12 @@ class _TradesScreenState extends State<TradesScreen>
                         itemBuilder: (context, i) {
                           final level = levels[i];
                           final isSelected =
-                              _levelsService.selectedLevel.value?.id == level.id;
-                          final iconData = _getLevelIcon(level.code, level.name);
+                              _levelsService.selectedLevel.value?.id ==
+                              level.id;
+                          final iconData = _getLevelIcon(
+                            level.code,
+                            level.name,
+                          );
                           final iconColor = _getLevelIconColor(level.code);
                           final badgeBg = _getLevelBadgeBg(level.code, isDark);
 
@@ -783,7 +811,9 @@ class _TradesScreenState extends State<TradesScreen>
                                       style: TextStyle(
                                         color: isSelected
                                             ? iconColor
-                                            : (isDark ? Colors.white : const Color(0xFF1E1B4B)),
+                                            : (isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1E1B4B)),
                                         fontWeight: isSelected
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -819,16 +849,19 @@ class _TradesScreenState extends State<TradesScreen>
 
   Widget _buildLevelDropdown() {
     return Obx(() {
-      final isLoading = _levelsService.isLoadingLevels.value && _levelsService.levels.isEmpty;
-      final hasError = _levelsService.levelsError.value != null && _levelsService.levels.isEmpty;
+      final isLoading =
+          _levelsService.isLoadingLevels.value && _levelsService.levels.isEmpty;
+      final hasError =
+          _levelsService.levelsError.value != null &&
+          _levelsService.levels.isEmpty;
       final selected = _levelsService.selectedLevel.value;
       final isDark = Theme.of(context).brightness == Brightness.dark;
 
       final label = isLoading
           ? 'Loading levels...'
           : hasError
-              ? 'Could not load levels'
-              : (selected?.displayLabel ?? 'Select level');
+          ? 'Could not load levels'
+          : (selected?.displayLabel ?? 'Select level');
 
       final selectedIcon = _getLevelIcon(selected?.code, selected?.name);
       final selectedIconColor = _getLevelIconColor(selected?.code);
@@ -847,7 +880,9 @@ class _TradesScreenState extends State<TradesScreen>
               color: isDark ? const Color(0xFF1E1B2E) : Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isDark ? const Color(0xFF38354A) : const Color(0xFFE4E0F4),
+                color: isDark
+                    ? const Color(0xFF38354A)
+                    : const Color(0xFFE4E0F4),
                 width: 1.2,
               ),
               boxShadow: [
@@ -1003,7 +1038,8 @@ class _TradesScreenState extends State<TradesScreen>
                             totalTrades: _levelsService.displayTotalTrades,
                             totalWins: _levelsService.displayTotalWins,
                             tradeAccuracy: _levelsService.displayTradeAccuracy,
-                            tradeAccuracyPercent: _levelsService.displayTradeAccuracyPercent,
+                            tradeAccuracyPercent:
+                                _levelsService.displayTradeAccuracyPercent,
                             myAverage: _levelsService.displayMyAverageReturn,
                             mctAverage: _levelsService.displayMctAverageReturn,
                           ),
@@ -1064,9 +1100,12 @@ class _TradesScreenState extends State<TradesScreen>
                                 ),
                                 TextButton(
                                   onPressed: () {
-                                    final level = _levelsService.selectedLevel.value;
+                                    final level =
+                                        _levelsService.selectedLevel.value;
                                     if (level != null) {
-                                      _levelsService.fetchUserHitTrades(level.id);
+                                      _levelsService.fetchUserHitTrades(
+                                        level.id,
+                                      );
                                     }
                                   },
                                   child: const Text('Retry'),
@@ -1083,9 +1122,7 @@ class _TradesScreenState extends State<TradesScreen>
                         return _buildEmptyStateCard();
                       }
 
-                      return Column(
-                        children: _tradeCardsFromApi(trades),
-                      );
+                      return Column(children: _tradeCardsFromApi(trades));
                     }),
                   ),
                   const SizedBox(height: 24),

@@ -205,7 +205,12 @@ class _DmtScoreScreenState extends State<DmtScoreScreen>
     // Base bars: Process + Commitment (+ Acceptance only if API sent it).
     // Bonuses: consistency_score + patience_score → popup, then added after Got it.
     _rows = [
-      _RowData(letter: 'P', label: 'Process', score: process, max: _categoryMax),
+      _RowData(
+        letter: 'P',
+        label: 'Process',
+        score: process,
+        max: _categoryMax,
+      ),
       _RowData(
         letter: 'C',
         label: 'Commitment',
@@ -243,9 +248,8 @@ class _DmtScoreScreenState extends State<DmtScoreScreen>
         ),
     ];
 
-    _baseTotal = process +
-        commitment +
-        (widget.hasAcceptanceScore ? acceptance : 0);
+    _baseTotal =
+        process + commitment + (widget.hasAcceptanceScore ? acceptance : 0);
     _bonusTotal = consistency + patience;
     // Prefer API total (e.g. 20+5+0+7 = 32).
     _finalTotal = apiTotal > 0 ? apiTotal : _baseTotal + _bonusTotal;
@@ -294,8 +298,10 @@ class _DmtScoreScreenState extends State<DmtScoreScreen>
         _rowNaTexts[i] = _rows[i].showAsNa ? _rows[i].naLabel : '';
       }
       _totalDisplayed = _finalTotal;
-      _ringProgress =
-          (_finalTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(0.0, 1.0);
+      _ringProgress = (_finalTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(
+        0.0,
+        1.0,
+      );
       _showBonusCard = _bonusTotal != 0;
       _showExcellentBadge = _bonusTotal > 0;
       _showBonusPopup = false;
@@ -348,8 +354,11 @@ class _DmtScoreScreenState extends State<DmtScoreScreen>
         onTick: (t) {
           setState(() {
             _ringProgress =
-                (_baseTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(0.0, 1.0) *
-                    t;
+                (_baseTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(
+                  0.0,
+                  1.0,
+                ) *
+                t;
           });
         },
       ),
@@ -383,8 +392,10 @@ class _DmtScoreScreenState extends State<DmtScoreScreen>
 
     final from = _totalDisplayed;
     final ringFrom = _ringProgress;
-    final ringTo =
-        (_finalTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(0.0, 1.0);
+    final ringTo = (_finalTotal / (_maxScore > 0 ? _maxScore : 60)).clamp(
+      0.0,
+      1.0,
+    );
 
     await _tween(
       durationMs: 360,
@@ -799,10 +810,7 @@ class _ProgressBar extends StatelessWidget {
   final double progress;
   final bool isNegative;
 
-  const _ProgressBar({
-    required this.progress,
-    this.isNegative = false,
-  });
+  const _ProgressBar({required this.progress, this.isNegative = false});
 
   @override
   Widget build(BuildContext context) {
@@ -829,9 +837,7 @@ class _ProgressBar extends StatelessWidget {
                             _C.barBlueStart,
                             _C.barBlueEnd,
                           ],
-                    stops: isNegative
-                        ? null
-                        : const [0.0, 0.82, 1.0],
+                    stops: isNegative ? null : const [0.0, 0.82, 1.0],
                   ),
                 ),
               ),
@@ -879,10 +885,7 @@ class _BonusParametersCard extends StatelessWidget {
   final List<_BonusItem> bonuses;
   final double total;
 
-  const _BonusParametersCard({
-    required this.bonuses,
-    required this.total,
-  });
+  const _BonusParametersCard({required this.bonuses, required this.total});
 
   @override
   Widget build(BuildContext context) {
@@ -1188,9 +1191,7 @@ class _FooterBanner extends StatelessWidget {
                   const Icon(Icons.auto_awesome, color: _C.blue, size: 16),
                   const SizedBox(width: 8),
                 ],
-                Expanded(
-                  child: Text(text, style: textStyle),
-                ),
+                Expanded(child: Text(text, style: textStyle)),
               ],
             ),
     );
@@ -1203,10 +1204,7 @@ class _BonusEarnedOverlay extends StatefulWidget {
   final List<_BonusItem> bonuses;
   final VoidCallback onGotIt;
 
-  const _BonusEarnedOverlay({
-    required this.bonuses,
-    required this.onGotIt,
-  });
+  const _BonusEarnedOverlay({required this.bonuses, required this.onGotIt});
 
   @override
   State<_BonusEarnedOverlay> createState() => _BonusEarnedOverlayState();
@@ -1445,10 +1443,7 @@ class _BonusEarnedOverlayState extends State<_BonusEarnedOverlay>
                         gradient: const LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0xFF4CA3FF),
-                            Color(0xFF1B6BF9),
-                          ],
+                          colors: [Color(0xFF4CA3FF), Color(0xFF1B6BF9)],
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -1492,10 +1487,7 @@ class _GiftHero extends StatelessWidget {
   final Animation<double> bounce;
   final AnimationController confetti;
 
-  const _GiftHero({
-    required this.bounce,
-    required this.confetti,
-  });
+  const _GiftHero({required this.bounce, required this.confetti});
 
   @override
   Widget build(BuildContext context) {

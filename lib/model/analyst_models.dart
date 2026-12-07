@@ -1,0 +1,373 @@
+import 'package:flutter/foundation.dart';
+
+import '../common/indian_digits.dart';
+
+int _asInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+int? _asIntOrNull(Object? value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value.toString());
+}
+
+String _asString(Object? value) => value?.toString().trim() ?? '';
+
+String? _asStringOrNull(Object? value) {
+  final text = value?.toString().trim();
+  return text == null || text.isEmpty ? null : text;
+}
+
+/// Unix seconds -> local time.
+DateTime? _asDate(Object? value) {
+  final seconds = _asIntOrNull(value);
+  if (seconds == null || seconds == 0) return null;
+  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+}
+
+const Map<String, String> _currencySymbols = {
+  'INR': '₹',
+  'USD': '\$',
+  'EUR': '€',
+  'GBP': '£',
+};
+
+/// Formats an amount with the symbol for the currency the API reported,
+/// falling back to the raw code for anything unmapped.
+String _money(num amount, String currency) {
+  final grouped = IndianDigits.of(amount.round());
+  final symbol = _currencySymbols[currency.toUpperCase()];
+  return symbol == null ? '$currency $grouped' : '$symbol$grouped';
+}
+
+/// A SEBI-registered research analyst, from `GET /analysts` (card fields) or
+/// `GET /analyst/details` (the same fields plus the profile copy).
+@immutable
+class Analyst {
+  const Analyst({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.sebiRegistrationNo,
+    required this.sebiBadge,
+    required this.specialization,
+    required this.experienceYears,
+    required this.researchFocus,
+    required this.currency,
+    this.profileImage,
+    this.startingPrice,
+    this.about,
+    this.tradingStyle,
+    this.marketsCovered,
+  });
+
+  factory Analyst.fromJson(Map<String, dynamic> json) {
+    return Analyst(
+      id: _asInt(json['id']),
+      code: _asString(json['code']),
+      name: _asString(json['name']),
+      sebiRegistrationNo: _asString(json['sebi_registration_no']),
+      sebiBadge: _asString(json['sebi_badge']),
+      specialization: _asString(json['specialization']),
+      experienceYears: _asInt(json['experience_years']),
+      researchFocus: _asString(json['research_focus']),
+      currency: _asString(json['currency']).isEmpty
+          ? 'INR'
+          : _asString(json['currency']),
+      profileImage: _asStringOrNull(json['profile_image']),
+      startingPrice: _asIntOrNull(json['starting_price']),
+      about: _asStringOrNull(json['about']),
+      tradingStyle: _asStringOrNull(json['trading_style']),
+      marketsCovered: _asStringOrNull(json['markets_covered']),
+    );
+  }
+
+  final int id;
+  final String code;
+  final String name;
+  final String sebiRegistrationNo;
+  final String sebiBadge;
+  final String specialization;
+  final int experienceYears;
+  final String researchFocus;
+  final String currency;
+
+  /// Absolute image URL, or null while the analyst has no portrait.
+  final String? profileImage;
+
+  /// Cheapest package price; only present in the list response.
+  final int? startingPrice;
+
+  final String? about;
+  final String? tradingStyle;
+  final String? marketsCovered;
+
+  String get experienceLabel =>
+      experienceYears > 0 ? '$experienceYears+ Years' : '—';
+
+  String? get startingPriceLabel =>
+      startingPrice == null ? null : _money(startingPrice!, currency);
+
+  /// Fee chip on the analyst card, e.g. "₹199 / month". The list endpoint
+  /// sends no billing period and every package is monthly in this phase;
+  /// the exact period comes from the package on the profile screen.
+  String? get startingRateLabel {
+    final price = startingPriceLabel;
+    return price == null ? null : '$price / month';
+  }
+}
+
+/// A subscription package offered by an analyst.
+@immutable
+class AnalystPackage {
+  const AnalystPackage({
+    required this.id,
+    required this.analystId,
+    required this.code,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.currency,
+    required this.aiTokensRequired,
+    required this.validityDays,
+  });
+
+  factory AnalystPackage.fromJson(Map<String, dynamic> json) {
+    return AnalystPackage(
+      id: _asInt(json['id']),
+      analystId: _asInt(json['analyst_id']),
+      code: _asString(json['code']),
+      name: _asString(json['name']),
+      description: _asString(json['description']),
+      price: _asInt(json['price']),
+      currency: _asString(json['currency']).isEmpty
+          ? 'INR'
+          : _asString(json['currency']),
+      aiTokensRequired: _asInt(json['ai_tokens_required']),
+      validityDays: _asInt(json['validity_days']),
+    );
+  }
+
+  final int id;
+  final int analystId;
+  final String code;
+  final String name;
+  final String description;
+
+  /// Rupees, not paise.
+  final int price;
+  final String currency;
+  final int aiTokensRequired;
+  final int validityDays;
+
+  String get priceLabel => _money(price, currency);
+
+  String get periodLabel {
+    if (validityDays <= 0) return '';
+    if (validityDays % 30 != 0) return '$validityDays Days';
+    final months = validityDays ~/ 30;
+    return months == 1 ? '1 Month' : '$months Months';
+  }
+
+  /// The fee as a rate, e.g. "₹199 / month" or "₹499 / 3 months".
+  String get rateLabel {
+    if (validityDays <= 0) return priceLabel;
+    if (validityDays % 30 != 0) return '$priceLabel / $validityDays days';
+    final months = validityDays ~/ 30;
+    return months == 1 ? '$priceLabel / month' : '$priceLabel / $months months';
+  }
+
+  String get tokensLabel => IndianDigits.of(aiTokensRequired);
+}
+
+/// `GET /analyst/details` — profile plus the analyst's active packages.
+@immutable
+class AnalystDetails {
+  const AnalystDetails({required this.analyst, required this.packages});
+
+  factory AnalystDetails.fromJson(Map<String, dynamic> json) {
+    final analystJson = json['analyst'];
+    final packagesJson = json['packages'];
+
+    return AnalystDetails(
+      analyst: Analyst.fromJson(
+        analystJson is Map
+            ? Map<String, dynamic>.from(analystJson)
+            : const <String, dynamic>{},
+      ),
+      packages: packagesJson is List
+          ? packagesJson
+                .whereType<Map>()
+                .map(
+                  (item) =>
+                      AnalystPackage.fromJson(Map<String, dynamic>.from(item)),
+                )
+                .toList()
+          : const <AnalystPackage>[],
+    );
+  }
+
+  final Analyst analyst;
+  final List<AnalystPackage> packages;
+
+  AnalystPackage? get defaultPackage =>
+      packages.isEmpty ? null : packages.first;
+}
+
+/// An analyst subscription row. `replaced` rows appear in the history once a
+/// different package is activated.
+@immutable
+class AnalystSubscription {
+  const AnalystSubscription({
+    required this.id,
+    required this.userId,
+    required this.analystId,
+    required this.analystPackageId,
+    required this.status,
+    required this.subscriptionSource,
+    required this.price,
+    required this.currency,
+    required this.aiTokensRequired,
+    this.startsAt,
+    this.expiresAt,
+    this.analystName,
+    this.packageName,
+  });
+
+  factory AnalystSubscription.fromJson(Map<String, dynamic> json) {
+    return AnalystSubscription(
+      id: _asInt(json['id']),
+      userId: _asInt(json['user_id']),
+      analystId: _asInt(json['analyst_id']),
+      analystPackageId: _asInt(json['analyst_package_id']),
+      status: _asString(json['status']),
+      subscriptionSource: _asString(json['subscription_source']),
+      price: _asInt(json['price']),
+      currency: _asString(json['currency']).isEmpty
+          ? 'INR'
+          : _asString(json['currency']),
+      aiTokensRequired: _asInt(json['ai_tokens_required']),
+      startsAt: _asDate(json['starts_at']),
+      expiresAt: _asDate(json['expires_at']),
+      analystName: _asStringOrNull(json['analyst_name']),
+      packageName: _asStringOrNull(json['package_name']),
+    );
+  }
+
+  final int id;
+  final int userId;
+  final int analystId;
+  final int analystPackageId;
+  final String status;
+  final String subscriptionSource;
+  final int price;
+  final String currency;
+  final int aiTokensRequired;
+  final DateTime? startsAt;
+  final DateTime? expiresAt;
+
+  /// Only present in the history response.
+  final String? analystName;
+  final String? packageName;
+
+  bool get isActive =>
+      status == 'active' &&
+      (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
+
+  String get priceLabel => _money(price, currency);
+
+  String get validTillLabel => _dayLabel(expiresAt);
+
+  String get startedOnLabel => _dayLabel(startsAt);
+
+  static String _dayLabel(DateTime? date) => date == null
+      ? '—'
+      : '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
+
+  static const List<String> _monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+}
+
+/// `POST /analyst/subscribe` — the activated subscription with the analyst
+/// and package it belongs to.
+@immutable
+class AnalystSubscriptionReceipt {
+  const AnalystSubscriptionReceipt({
+    required this.subscription,
+    required this.analyst,
+    required this.package,
+    required this.message,
+  });
+
+  factory AnalystSubscriptionReceipt.fromJson(Map<String, dynamic> json) {
+    final analystJson = json['analyst'];
+    final packageJson = json['package'];
+    final subscriptionJson = json['subscription'];
+
+    return AnalystSubscriptionReceipt(
+      subscription: AnalystSubscription.fromJson(
+        subscriptionJson is Map
+            ? Map<String, dynamic>.from(subscriptionJson)
+            : const <String, dynamic>{},
+      ),
+      analyst: analystJson is Map
+          ? Analyst.fromJson(Map<String, dynamic>.from(analystJson))
+          : null,
+      package: packageJson is Map
+          ? AnalystPackage.fromJson(Map<String, dynamic>.from(packageJson))
+          : null,
+      message: _asString(json['message']),
+    );
+  }
+
+  final AnalystSubscription subscription;
+  final Analyst? analyst;
+  final AnalystPackage? package;
+  final String message;
+}
+
+/// A purchasable bundle of AI Tokens. The token wallet has no endpoints yet,
+/// so these are priced locally.
+@immutable
+class AiTokenPack {
+  const AiTokenPack({
+    required this.id,
+    required this.tokens,
+    required this.priceRupees,
+    this.bonusPercent = 0,
+  });
+
+  final String id;
+  final int tokens;
+  final int priceRupees;
+  final int bonusPercent;
+
+  int get bonusTokens => (tokens * bonusPercent / 100).round();
+
+  int get totalTokens => tokens + bonusTokens;
+
+  String get tokensLabel => '${IndianDigits.of(tokens)} AI Tokens';
+
+  /// Token packs are priced locally in rupees until the wallet API exists.
+  String get priceLabel => _money(priceRupees, 'INR');
+
+  String? get bonusLabel => bonusPercent == 0
+      ? null
+      : '(+$bonusPercent% Bonus = ${IndianDigits.of(totalTokens)})';
+}

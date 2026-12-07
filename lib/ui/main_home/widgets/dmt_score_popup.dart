@@ -343,7 +343,6 @@ class _DmtScorePopupDialogState extends State<_DmtScorePopupDialog> {
           decoration: BoxDecoration(
             color: popupBg,
             borderRadius: BorderRadius.circular(14),
-           
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -351,11 +350,15 @@ class _DmtScorePopupDialogState extends State<_DmtScorePopupDialog> {
             children: [
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 14,horizontal: 4),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 14,
+                  horizontal: 4,
+                ),
                 color: AppColors.primary,
                 child: Row(
-                  children: [Icon(Icons.close,color: Colors.white),
-                  SizedBox(width: 10),
+                  children: [
+                    Icon(Icons.close, color: Colors.white),
+                    SizedBox(width: 10),
                     const Text(
                       'Discipline Analysis for the day',
                       textAlign: TextAlign.center,

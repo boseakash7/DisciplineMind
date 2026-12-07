@@ -21,7 +21,12 @@ final List<ProfileFormField> disciplineMindProfileFields = [
   ProfileFormField(
     id: 'experience',
     question: 'Total Trading Experience in Indian Stock Market ?',
-    options: ['Never Traded', '0 to 1 year', '1 to 2 years', 'More than 2 years'],
+    options: [
+      'Never Traded',
+      '0 to 1 year',
+      '1 to 2 years',
+      'More than 2 years',
+    ],
   ),
   ProfileFormField(
     id: 'active_trading',
@@ -29,7 +34,7 @@ final List<ProfileFormField> disciplineMindProfileFields = [
     options: [
       'Traded in Stocks Occasionally',
       'Intraday Options Trading',
-      'Regular Swing trading'
+      'Regular Swing trading',
     ],
   ),
 ];
@@ -38,17 +43,20 @@ class DisciplineMindProfileScreen extends StatefulWidget {
   const DisciplineMindProfileScreen({super.key});
 
   @override
-  State<DisciplineMindProfileScreen> createState() => _DisciplineMindProfileScreenState();
+  State<DisciplineMindProfileScreen> createState() =>
+      _DisciplineMindProfileScreenState();
 }
 
-class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScreen>
+class _DisciplineMindProfileScreenState
+    extends State<DisciplineMindProfileScreen>
     with TickerProviderStateMixin {
   final Map<String, String> _answers = {};
   final TextEditingController _ageController = TextEditingController();
   late final AnimationController _fadeController;
   late final List<Animation<double>> _animations;
 
-  bool _isDark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
 
   bool get _isComplete {
     for (final field in disciplineMindProfileFields) {
@@ -136,7 +144,6 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
                   // ),
 
                   // const SizedBox(height: 40),
-
                   for (var i = 0; i < disciplineMindProfileFields.length; i++)
                     _buildFieldBlock(
                       context,
@@ -159,19 +166,29 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
                       ? () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const DisciplineMindTestScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => const DisciplineMindTestScreen(),
+                            ),
                           );
                         }
                       : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    disabledBackgroundColor: isDark ? Colors.white24 : Colors.grey.shade300,
+                    disabledBackgroundColor: isDark
+                        ? Colors.white24
+                        : Colors.grey.shade300,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: const Text(
                     'TAKE A TEST',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
               ),
@@ -182,7 +199,12 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
     );
   }
 
-  Widget _buildAnimatedPoint(int number, String text, Animation<double> animation, Color subtitleColor) {
+  Widget _buildAnimatedPoint(
+    int number,
+    String text,
+    Animation<double> animation,
+    Color subtitleColor,
+  ) {
     return FadeTransition(
       opacity: animation,
       child: SlideTransition(
@@ -193,11 +215,18 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("$number. ", style: TextStyle(fontSize: 15, color: subtitleColor)),
+            Text(
+              "$number. ",
+              style: TextStyle(fontSize: 15, color: subtitleColor),
+            ),
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(fontSize: 14.5, height: 1.5, color: subtitleColor),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.5,
+                  color: subtitleColor,
+                ),
               ),
             ),
           ],
@@ -222,7 +251,11 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
         children: [
           Text(
             '$number. ${field.question}',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: titleColor),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: titleColor,
+            ),
           ),
           const SizedBox(height: 12),
           if (field.isNumberInput)
@@ -236,11 +269,20 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
                   hintText: 'years',
                   hintStyle: TextStyle(color: subtitleColor),
                   filled: true,
-                  fillColor: isDark ? const Color(0xFF1E222A) : AppColors.backgroundGray,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  fillColor: isDark
+                      ? const Color(0xFF1E222A)
+                      : AppColors.backgroundGray,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
-                onChanged: (value) => setState(() => _answers[field.id] = value),
+                onChanged: (value) =>
+                    setState(() => _answers[field.id] = value),
               ),
             )
           else
@@ -253,22 +295,38 @@ class _DisciplineMindProfileScreenState extends State<DisciplineMindProfileScree
                     onTap: () => setState(() => _answers[field.id] = option),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: selected
                             ? AppColors.primary.withOpacity(isDark ? 0.25 : 0.1)
-                            : (isDark ? const Color(0xFF1E222A) : AppColors.backgroundGray),
+                            : (isDark
+                                  ? const Color(0xFF1E222A)
+                                  : AppColors.backgroundGray),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: selected ? AppColors.primary : Colors.transparent),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.primary
+                              : Colors.transparent,
+                        ),
                       ),
                       child: Row(
                         children: [
                           Icon(
-                            selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                            selected
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
                             color: selected ? AppColors.primary : subtitleColor,
                           ),
                           const SizedBox(width: 10),
-                          Expanded(child: Text(option, style: TextStyle(fontSize: 14, color: titleColor))),
+                          Expanded(
+                            child: Text(
+                              option,
+                              style: TextStyle(fontSize: 14, color: titleColor),
+                            ),
+                          ),
                         ],
                       ),
                     ),

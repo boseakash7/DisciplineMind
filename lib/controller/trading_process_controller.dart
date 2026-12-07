@@ -116,7 +116,10 @@ class TradingProcessController extends GetxController {
   Future<bool> editProcess({
     required String processId,
     required String tradingSegment,
-    required String tradingSetupType,
+
+    /// Omit to leave the process type as it is. Sending `zeno_ai_signals`
+    /// or `own_setup` for an analyst process clears its analysts.
+    String? tradingSetupType,
     required String instrument,
     required String tradingCapital,
     required String tradesPerDay,
@@ -127,6 +130,11 @@ class TradingProcessController extends GetxController {
     String permissionUsageStatsEnabled = '1',
     String termsAccepted = '1',
     String? userId,
+
+    /// Send only when switching the process to analyst subscriptions. One or
+    /// two active ids; the backend validates them and fills the analyst and
+    /// package ids itself.
+    List<int> analystSubscriptionIds = const [],
   }) async {
     final effectiveUserId =
         userId ?? Common.userData.value?.payload?.id?.toString();
@@ -141,8 +149,10 @@ class TradingProcessController extends GetxController {
       final fields = {
         'user_id': effectiveUserId,
         'process_id': processId,
+        if (analystSubscriptionIds.isNotEmpty)
+          'analyst_subscription_ids': analystSubscriptionIds.join(','),
         'trading_segment': tradingSegment.toLowerCase(),
-        'trading_setup_type': tradingSetupType,
+        if (tradingSetupType != null) 'trading_setup_type': tradingSetupType,
         'instrument': instrument,
         'trading_capital': tradingCapital,
         'trades_per_day': tradesPerDay,
@@ -180,6 +190,56 @@ class TradingProcessController extends GetxController {
     } catch (e) {
       debugPrint('[TradingProcessController] editProcess error: $e');
       AppToast.showToast('Error updating process');
+      return false;
+    } finally {
+      isUpdating.value = false;
+    }
+  }
+
+  /// Links one or two active analyst subscriptions to the process, leaving
+  /// the rest of it untouched.
+  ///
+  /// The backend validates ownership, the two-analyst maximum and that the
+  /// analysts differ, then fills the analyst and package ids itself — so
+  /// `trading_setup_type` is deliberately not sent.
+  Future<bool> updateAnalystSubscriptions(List<int> subscriptionIds) async {
+    final effectiveUserId = Common.userData.value?.payload?.id?.toString();
+    final processId = currentProcess.value?.id;
+
+    if (effectiveUserId == null || effectiveUserId.isEmpty) {
+      AppToast.showToast('User not authenticated');
+      return false;
+    }
+    if (processId == null || processId.isEmpty) return false;
+    if (subscriptionIds.isEmpty) return false;
+
+    try {
+      isUpdating.value = true;
+      final response = await _apiService.postFormData(ApiUrl.processEdit, {
+        'user_id': effectiveUserId,
+        'process_id': processId,
+        'analyst_subscription_ids': subscriptionIds.join(','),
+      });
+
+      final raw = response.data;
+      if (response.isSuccess && raw is Map<String, dynamic>) {
+        final res = TradingProcessResponse.fromJson(raw);
+        if (res.status == 'ok' && res.payload != null) {
+          currentProcess.value = res.payload;
+          ApiConfig.activeSetupType = res.payload!.tradingSetupType;
+          return true;
+        }
+        AppToast.showToast(res.message ?? 'Failed to update your analysts');
+        return false;
+      }
+
+      AppToast.showToast(
+        response.errorMessage ?? 'Failed to update your analysts',
+      );
+      return false;
+    } catch (e) {
+      debugPrint('[TradingProcessController] updateAnalysts error: $e');
+      AppToast.showToast('Error updating your analysts');
       return false;
     } finally {
       isUpdating.value = false;

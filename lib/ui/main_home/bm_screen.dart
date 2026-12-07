@@ -15,7 +15,8 @@ class BmScreen extends StatefulWidget {
   State<BmScreen> createState() => _BmScreenState();
 }
 
-class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin {
+class _BmScreenState extends State<BmScreen>
+    with SingleTickerProviderStateMixin {
   late final DmtUserLevelsSummaryService _summaryService;
   late final DmtLevelsService _levelsService;
   late final AnimationController _entranceController;
@@ -39,7 +40,10 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
         ? Get.find<DmtLevelsService>()
         : Get.put(DmtLevelsService(), permanent: true);
 
-    _entranceController = AnimationController(vsync: this, duration: _entranceDuration);
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: _entranceDuration,
+    );
     _summaryLoadWorker = ever<bool>(_summaryService.isLoading, (loading) {
       if (loading || !mounted) return;
       if (_skipNextLoadReplay) {
@@ -90,7 +94,9 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8F9FE),
+      backgroundColor: isDark
+          ? const Color(0xFF121212)
+          : const Color(0xFFF8F9FE),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,7 +118,8 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
                   ),
                   const Spacer(),
                   Obx(() {
-                    if (_summaryService.isLoading.value || _levelsService.isLoadingLevels.value) {
+                    if (_summaryService.isLoading.value ||
+                        _levelsService.isLoadingLevels.value) {
                       return const SizedBox(
                         width: 16,
                         height: 16,
@@ -135,7 +142,10 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(_levelsService.levelsError.value ?? 'No levels available'),
+                        Text(
+                          _levelsService.levelsError.value ??
+                              'No levels available',
+                        ),
                         const SizedBox(height: 12),
                         TextButton(
                           onPressed: () => _levelsService.refreshLevels(),
@@ -161,7 +171,8 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
                     itemCount: totalCount,
                     itemBuilder: (context, index) {
                       final master = dynamicLevels[index];
-                      final apiLevel = payload?.levelByCode(master.code) ??
+                      final apiLevel =
+                          payload?.levelByCode(master.code) ??
                           payload?.levelById(master.id);
                       final color = master.parsedColor;
                       final disabledColor = master.parsedDisabledColor;
@@ -170,12 +181,17 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
                       final canInteract = isUnlocked || isCurrent;
                       final isSelected = canInteract && _selectedIndex == index;
                       final levelKey = master.id;
-                      final isExpanded = canInteract && _expandedLevelId == levelKey;
-                      final accuracyText = apiLevel != null && apiLevel.tradeAccuracyText.isNotEmpty
+                      final isExpanded =
+                          canInteract && _expandedLevelId == levelKey;
+                      final accuracyText =
+                          apiLevel != null &&
+                              apiLevel.tradeAccuracyText.isNotEmpty
                           ? apiLevel.tradeAccuracyText
                           : '?';
-                      final avgReturn = apiLevel?.displayTotalAverageReturn ?? '?';
-                      final mctReturn = apiLevel?.displayTotalMctAverageReturn ?? '?';
+                      final avgReturn =
+                          apiLevel?.displayTotalAverageReturn ?? '?';
+                      final mctReturn =
+                          apiLevel?.displayTotalMctAverageReturn ?? '?';
                       final title = master.displayLabel;
                       final tagline = master.tagline;
                       final icon = master.icon;
@@ -204,7 +220,9 @@ class _BmScreenState extends State<BmScreen> with SingleTickerProviderStateMixin
                             ? () {
                                 setState(() {
                                   _selectedIndex = index;
-                                  _expandedLevelId = isExpanded ? null : levelKey;
+                                  _expandedLevelId = isExpanded
+                                      ? null
+                                      : levelKey;
                                 });
                               }
                             : null,
@@ -262,15 +280,19 @@ class _TimelineItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final effectiveColor = canInteract
         ? color
-        : (disabledColor ?? (isDark ? Colors.grey.shade600 : Colors.grey.shade400));
+        : (disabledColor ??
+              (isDark ? Colors.grey.shade600 : Colors.grey.shade400));
 
     final cardColor = isAchieved
-        ? (isDark ? color.withValues(alpha: 0.2) : color.withValues(alpha: 0.05))
+        ? (isDark
+              ? color.withValues(alpha: 0.2)
+              : color.withValues(alpha: 0.05))
         : (isDark ? const Color(0xFF1E1E1E) : const Color(0xFFF8F5FE));
 
     return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center, // Vertically center icon with card
+        crossAxisAlignment:
+            CrossAxisAlignment.center, // Vertically center icon with card
         children: [
           // Timeline side
           SizedBox(
@@ -284,9 +306,12 @@ class _TimelineItem extends StatelessWidget {
                       : CustomPaint(
                           size: const Size(1, double.infinity),
                           painter: _DottedLinePainter(
-                              color: canInteract
-                                  ? color.withValues(alpha: 0.5)
-                                  : (disabledColor ?? Colors.grey).withValues(alpha: 0.3)),
+                            color: canInteract
+                                ? color.withValues(alpha: 0.5)
+                                : (disabledColor ?? Colors.grey).withValues(
+                                    alpha: 0.3,
+                                  ),
+                          ),
                         ),
                 ),
                 Container(
@@ -295,35 +320,57 @@ class _TimelineItem extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                    border: Border.all(color: effectiveColor.withValues(alpha: 0.5), width: 1),
+                    border: Border.all(
+                      color: effectiveColor.withValues(alpha: 0.5),
+                      width: 1,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: effectiveColor.withValues(alpha: 0.1),
                         blurRadius: 8,
                         offset: const Offset(0, 3),
-                      )
+                      ),
                     ],
                   ),
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.all(8.0),
                       child: !canInteract
-                          ? Icon(Icons.lock_rounded, color: effectiveColor, size: 20)
+                          ? Icon(
+                              Icons.lock_rounded,
+                              color: effectiveColor,
+                              size: 20,
+                            )
                           : (icon is IconData
-                              ? Icon(icon as IconData, color: effectiveColor, size: 24)
-                              : (icon is String && (icon as String).startsWith('http')
-                                  ? Image.network(
-                                      icon as String,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (context, error, stackTrace) =>
-                                          Icon(Icons.stars_rounded, color: effectiveColor, size: 24),
-                                    )
-                                  : Image.asset(
-                                      icon as String,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (context, error, stackTrace) =>
-                                          Icon(Icons.stars_rounded, color: effectiveColor, size: 24),
-                                    ))),
+                                ? Icon(
+                                    icon as IconData,
+                                    color: effectiveColor,
+                                    size: 24,
+                                  )
+                                : (icon is String &&
+                                          (icon as String).startsWith('http')
+                                      ? Image.network(
+                                          icon as String,
+                                          fit: BoxFit.contain,
+                                          errorBuilder:
+                                              (context, error, stackTrace) =>
+                                                  Icon(
+                                                    Icons.stars_rounded,
+                                                    color: effectiveColor,
+                                                    size: 24,
+                                                  ),
+                                        )
+                                      : Image.asset(
+                                          icon as String,
+                                          fit: BoxFit.contain,
+                                          errorBuilder:
+                                              (context, error, stackTrace) =>
+                                                  Icon(
+                                                    Icons.stars_rounded,
+                                                    color: effectiveColor,
+                                                    size: 24,
+                                                  ),
+                                        ))),
                     ),
                   ),
                 ),
@@ -334,9 +381,12 @@ class _TimelineItem extends StatelessWidget {
                       : CustomPaint(
                           size: const Size(1, double.infinity),
                           painter: _DottedLinePainter(
-                              color: canInteract
-                                  ? color.withValues(alpha: 0.5)
-                                  : (disabledColor ?? Colors.grey).withValues(alpha: 0.3)),
+                            color: canInteract
+                                ? color.withValues(alpha: 0.5)
+                                : (disabledColor ?? Colors.grey).withValues(
+                                    alpha: 0.3,
+                                  ),
+                          ),
                         ),
                 ),
               ],
@@ -355,12 +405,18 @@ class _TimelineItem extends StatelessWidget {
                     color: cardColor,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isAchieved ? color : (isDark ? Colors.white10 : Colors.grey.withValues(alpha: 0.1)),
+                      color: isAchieved
+                          ? color
+                          : (isDark
+                                ? Colors.white10
+                                : Colors.grey.withValues(alpha: 0.1)),
                       width: 1,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.3 : 0.04,
+                        ),
                         blurRadius: 15,
                         offset: const Offset(0, 6),
                       ),
@@ -374,7 +430,11 @@ class _TimelineItem extends StatelessWidget {
                         bottom: 0,
                         child: Opacity(
                           opacity: 0.05,
-                          child: Icon(Icons.auto_graph_rounded, size: 100, color: color),
+                          child: Icon(
+                            Icons.auto_graph_rounded,
+                            size: 100,
+                            color: color,
+                          ),
                         ),
                       ),
                       _CardContent(
@@ -432,7 +492,9 @@ class _CardContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryTextColor = isDark ? Colors.white : (canInteract ? color : Colors.grey.shade600);
+    final primaryTextColor = isDark
+        ? Colors.white
+        : (canInteract ? color : Colors.grey.shade600);
     final secondaryTextColor = isDark ? Colors.white70 : Colors.grey.shade600;
     final statsLabelColor = isDark ? Colors.white54 : Colors.grey.shade500;
     final statsValueColor = isDark ? Colors.white : const Color(0xFF333333);
@@ -463,7 +525,10 @@ class _CardContent extends StatelessWidget {
                     if (isCurrent) ...[
                       const SizedBox(height: 5),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: badgeBgColor,
                           borderRadius: BorderRadius.circular(20),
@@ -495,14 +560,14 @@ class _CardContent extends StatelessWidget {
                     color: color.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: color,
-                    size: 24,
-                  ),
+                  child: Icon(Icons.play_arrow_rounded, color: color, size: 24),
                 )
               else
-                Icon(Icons.lock_rounded, color: secondaryTextColor.withValues(alpha: 0.5), size: 22),
+                Icon(
+                  Icons.lock_rounded,
+                  color: secondaryTextColor.withValues(alpha: 0.5),
+                  size: 22,
+                ),
               if (canInteract) ...[
                 const SizedBox(width: 8),
                 Icon(
@@ -525,10 +590,7 @@ class _CardContent extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Container(
-            height: 1,
-            color: Colors.grey.withValues(alpha: 0.1),
-          ),
+          Container(height: 1, color: Colors.grey.withValues(alpha: 0.1)),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -615,7 +677,9 @@ class _CardContent extends StatelessWidget {
         children: [
           Container(
             height: 1,
-            color: isDark ? Colors.white12 : Colors.grey.withValues(alpha: 0.15),
+            color: isDark
+                ? Colors.white12
+                : Colors.grey.withValues(alpha: 0.15),
           ),
           const SizedBox(height: 14),
           if (history.isNotEmpty) ...[
@@ -680,10 +744,7 @@ class _CardContent extends StatelessWidget {
       curve: Curves.easeOutBack,
       builder: (context, value, child) => Opacity(
         opacity: value.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: 0.6 + (0.4 * value),
-          child: child,
-        ),
+        child: Transform.scale(scale: 0.6 + (0.4 * value), child: child),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -700,10 +761,7 @@ class _CardContent extends StatelessWidget {
           Container(
             height: 48,
             width: 48,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             alignment: Alignment.center,
             child: Text(
               scoreLabel,
@@ -771,7 +829,8 @@ class _LiveDot extends StatefulWidget {
   State<_LiveDot> createState() => _LiveDotState();
 }
 
-class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
+class _LiveDotState extends State<_LiveDot>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
 
@@ -829,12 +888,16 @@ class _DottedLinePainter extends CustomPainter {
     const gap = 4.0;
     double y = 0;
     while (y < size.height) {
-      canvas.drawLine(Offset(size.width / 2, y), Offset(size.width / 2, y + dash), paint);
+      canvas.drawLine(
+        Offset(size.width / 2, y),
+        Offset(size.width / 2, y + dash),
+        paint,
+      );
       y += dash + gap;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DottedLinePainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _DottedLinePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
-

@@ -21,7 +21,7 @@ abstract class ChatMessage {
   final bool isFromUser;
   final String messageId;
   final bool isUnread;
-  
+
   final bool sendFailed;
 
   /// Backend control key: show action buttons only when this is null.
@@ -310,7 +310,6 @@ class NewTradeOpportunityMessage extends ChatMessage {
   }) {
     return copyWith(userLivePrice: price, userLivePriceFetchedAt: fetchedAt);
   }
-
 }
 
 /// Trade Executed - unlocks trading apps, button is display-only
