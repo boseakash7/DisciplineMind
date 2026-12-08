@@ -68,14 +68,27 @@ class AnalystPackageCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  package.priceLabel,
-                  style: TextStyle(
-                    fontFamily: AnalystTheme.fontFamily,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? AnalystTheme.purple : AnalystTheme.ink,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      package.priceLabel,
+                      style: TextStyle(
+                        fontFamily: AnalystTheme.fontFamily,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? AnalystTheme.purple
+                            : AnalystTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // What the cycles after the intro one cost.
+                    Text(
+                      'then ${package.renewalPriceLabel}',
+                      style: AnalystTheme.caption.copyWith(fontSize: 11),
+                    ),
+                  ],
                 ),
               ],
             ),

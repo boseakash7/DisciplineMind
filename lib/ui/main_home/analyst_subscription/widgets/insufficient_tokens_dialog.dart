@@ -93,6 +93,15 @@ class InsufficientTokensDialog extends StatelessWidget {
               textAlign: TextAlign.center,
               style: AnalystTheme.screenSubtitle.copyWith(height: 1.45),
             ),
+            const SizedBox(height: 8),
+            // The wallet is the AI Credits balance, so say where the top-up
+            // lands before the checkout opens under that name.
+            Text(
+              'AI Tokens are your AI Credits — the next screen tops up the '
+              'same wallet.',
+              textAlign: TextAlign.center,
+              style: AnalystTheme.caption.copyWith(height: 1.4),
+            ),
             const SizedBox(height: 18),
             AnalystPrimaryButton(
               label: 'Purchase AI Tokens',

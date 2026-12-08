@@ -40,8 +40,25 @@ class CreditsController extends GetxController {
     return Get.put(CreditsController(), permanent: true);
   }
 
+  /// Razorpay checkout is switched off for now: "Buy Now" credits the coins
+  /// straight away instead of opening the payment sheet, so the AI Credit
+  /// and analyst flows can be used end to end without the payment stack.
+  ///
+  /// Flip this back to false to restore the live checkout — nothing else
+  /// has to change; the order, verification and polling code below is
+  /// untouched and simply skipped while this is true.
+  static const bool bypassCheckout = true;
+
+  /// How long the stand-in checkout pretends to work for.
+  static const Duration _bypassCheckoutDuration = Duration(milliseconds: 1200);
+
   final CoinPurchaseService _service;
   Razorpay? _razorpay;
+
+  /// Coins handed out by the bypassed checkout. The server never saw this
+  /// payment, so the amount is carried on top of the wallet it reports and
+  /// a refresh does not wipe it.
+  int _bypassCredits = 0;
 
   /// Completes when Razorpay reports success, error or an external wallet.
   Completer<PurchaseResult>? _checkoutCompleter;
@@ -106,7 +123,8 @@ class CreditsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _initRazorpay();
+    // Nothing to wire up while the checkout is bypassed.
+    if (!bypassCheckout) _initRazorpay();
     unawaited(loadAll());
   }
 
@@ -198,7 +216,7 @@ class CreditsController extends GetxController {
   }
 
   void _applyWallet(CoinWallet wallet) {
-    balance.value = wallet.coinBalance;
+    balance.value = wallet.coinBalance + _bypassCredits;
     transactions.assignAll(wallet.transactions.map(_toUiTransaction));
 
     final now = DateTime.now();
@@ -464,6 +482,7 @@ class CreditsController extends GetxController {
     if (userId.isEmpty) {
       return PurchaseResult.failed('Please sign in to buy credits');
     }
+    if (bypassCheckout) return _purchaseWithoutCheckout(package);
     if (_razorpay == null) {
       return PurchaseResult.failed(
         'Payments are not available on this device.',
@@ -510,6 +529,29 @@ class CreditsController extends GetxController {
         PurchaseResult.failed('Something went wrong. Please try again.'),
       );
     }
+  }
+
+  /// Stands in for the whole checkout while [bypassCheckout] is on: no
+  /// order, no payment sheet, no verification — the coins are simply handed
+  /// over so the rest of the flow can be exercised.
+  Future<PurchaseResult> _purchaseWithoutCheckout(CoinPackage package) async {
+    final previousBalance = balance.value;
+
+    _setStage(CoinPurchaseStage.confirming, 'Crediting your coins…');
+    await Future<void>.delayed(_bypassCheckoutDuration);
+
+    _bypassCredits += package.coins;
+    balance.value = previousBalance + package.coins;
+
+    return _finish(
+      PurchaseResult.success(
+        creditsAdded: package.coins,
+        previousBalance: previousBalance,
+        newBalance: balance.value,
+        amountPaid: amountToPay,
+        package: selectedPackageOrNull,
+      ),
+    );
   }
 
   Future<PurchaseResult> _openCheckout(

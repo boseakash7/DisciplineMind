@@ -72,7 +72,12 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   late final AnalystSubscriptionController _analystSubscription =
       _ownsAnalystSubscription
       ? Get.put(
-          AnalystSubscriptionController(userId: widget.userId),
+          AnalystSubscriptionController(
+            userId: widget.userId,
+            // Setting up the process commits to one analyst; the second is
+            // added later from My Analyst Subscriptions.
+            subscriptionLimit: 1,
+          ),
           tag: widget.userId,
         )
       : Get.find<AnalystSubscriptionController>(tag: widget.userId);

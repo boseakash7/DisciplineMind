@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 
 import '../model/analyst_models.dart';
-import '../services/ai_token_catalog.dart';
 import '../services/analyst_service.dart';
 import 'credits_controller.dart';
 
@@ -10,50 +9,48 @@ enum AnalystSubscriptionStage {
   /// Pick an analyst from the directory.
   selection,
 
-  /// Full analyst profile with the subscribe call to action.
+  /// Full analyst profile, opened from "View Analyst Profile".
   profile,
 
   /// Advisory fee + platform fee breakdown before activating.
   feeReview,
-
-  /// AI Token packs, shown when the wallet cannot cover the platform fee.
-  tokenStore,
-
-  /// Confirmation that the purchased tokens landed in the wallet.
-  tokensCredited,
 
   /// Subscription activated.
   activated,
 }
 
 /// Drives the "Choose Your Analyst" step of the trading process setup:
-/// the analyst directory, the profile, the fee review, the AI Token top-up
-/// and activation.
+/// the analyst directory, the profile, the subscription review and
+/// activation.
 ///
 /// Analysts, packages and subscriptions come from the analyst endpoints and
-/// nothing is cached on the device. The AI Token wallet has no endpoints
-/// yet, so it lives in memory for the session and the top-up is simulated —
-/// see [_payDummy] and [_creditTokens].
+/// nothing is cached on the device. The Zeno AI platform fee is settled in
+/// AI Tokens, which are the coins of the live wallet — top-ups run through
+/// the Buy AI Credits checkout, so nothing is simulated here.
 class AnalystSubscriptionController extends GetxController {
-  AnalystSubscriptionController({required this.userId, AnalystService? service})
-    : _service = service ?? AnalystService();
+  AnalystSubscriptionController({
+    required this.userId,
+    AnalystService? service,
+    this.subscriptionLimit = maxActiveSubscriptions,
+  }) : _service = service ?? AnalystService();
 
   /// Application user id, as carried by the setup flow.
   final String userId;
 
   final AnalystService _service;
 
+  /// How many analysts this journey may end with. The setup flow passes 1 —
+  /// a second analyst is added later from My Analyst Subscriptions — while
+  /// the standalone journey allows the full [maxActiveSubscriptions].
+  final int subscriptionLimit;
+
   /// The backend keeps at most two active analyst subscriptions per user.
   static const int maxActiveSubscriptions = 2;
 
-  /// Starting wallet balance for users who have never bought tokens.
+  /// Stand-in balance used only until the live coin wallet is loaded.
   static const int _openingTokenBalance = 180;
 
-  static const Duration _simulatedPaymentDuration = Duration(
-    milliseconds: 1400,
-  );
-
-  static const int subStepCount = 6;
+  static const int subStepCount = 3;
 
   // ------------------------------------------------------------- directory
 
@@ -81,21 +78,12 @@ class AnalystSubscriptionController extends GetxController {
 
   // ----------------------------------------------------------- token wallet
 
-  List<AiTokenPack> get tokenPacks => AiTokenCatalog.packs;
-
+  /// AI Token balance, mirrored from the live coin wallet.
   final tokenBalance = 0.obs;
-  final selectedTokenPack = Rxn<AiTokenPack>();
-
-  /// Tokens credited during this visit, shown on the "Tokens Added" screen.
-  final lastCreditedTokens = 0.obs;
 
   // ------------------------------------------------------------------ stage
 
   final stage = AnalystSubscriptionStage.selection.obs;
-
-  /// Tracks whether the fee review is being shown again after a top-up,
-  /// which is what separates sub-step 4.2 from 4.5.
-  final _hasToppedUp = false.obs;
 
   int? get _numericUserId => int.tryParse(userId.trim());
 
@@ -113,8 +101,12 @@ class AnalystSubscriptionController extends GetxController {
 
   bool get isSubscribed => activeSubscriptions.isNotEmpty;
 
-  /// Whether the user has room for one more analyst.
-  bool get canSubscribeToMore =>
+  /// Whether this journey has room for one more analyst.
+  bool get canSubscribeToMore => activeSubscriptions.length < subscriptionLimit;
+
+  /// True when the account could hold another analyst even though this
+  /// journey will not add it — the setup flow, which stops at one.
+  bool get canSubscribeToMoreLater =>
       activeSubscriptions.length < maxActiveSubscriptions;
 
   /// Ids to send as `analyst_subscription_ids` when saving the process.
@@ -139,7 +131,7 @@ class AnalystSubscriptionController extends GetxController {
     for (final item in activeSubscriptions) item.analystId,
   };
 
-  /// Sub-step shown in the header: 0 on the directory, 1-6 inside the
+  /// Sub-step shown in the header: 0 on the directory, 1-3 inside the
   /// subscription journey.
   int get subStep {
     switch (stage.value) {
@@ -148,13 +140,9 @@ class AnalystSubscriptionController extends GetxController {
       case AnalystSubscriptionStage.profile:
         return 1;
       case AnalystSubscriptionStage.feeReview:
-        return _hasToppedUp.value ? 5 : 2;
-      case AnalystSubscriptionStage.tokenStore:
-        return 3;
-      case AnalystSubscriptionStage.tokensCredited:
-        return 4;
+        return 2;
       case AnalystSubscriptionStage.activated:
-        return 6;
+        return 3;
     }
   }
 
@@ -243,8 +231,11 @@ class AnalystSubscriptionController extends GetxController {
   /// rejected, or null when the selection went through.
   String? selectAnalyst(Analyst analyst) {
     if (!canSubscribeToMore && !isSubscribedTo(analyst)) {
-      return 'You can subscribe to a maximum of '
-          '$maxActiveSubscriptions analysts.';
+      return subscriptionLimit == 1
+          ? 'You can follow one analyst while setting up. Add another later '
+                'from My Analyst Subscriptions.'
+          : 'You can subscribe to a maximum of '
+                '$subscriptionLimit analysts.';
     }
 
     selectedAnalyst.value = analyst;
@@ -260,24 +251,22 @@ class AnalystSubscriptionController extends GetxController {
     if (analyst == null) return;
 
     stage.value = AnalystSubscriptionStage.profile;
-    if (analystDetails.value?.analyst.id != analyst.id) {
-      await loadDetails(analyst.id);
-    }
+    await _ensureDetails(analyst);
   }
 
-  void openFeeReview() {
+  /// Opens the review from the profile, where the package was chosen.
+  Future<void> openFeeReview() async {
     if (selectedPackage.value == null) return;
     stage.value = AnalystSubscriptionStage.feeReview;
+    await refreshTokenBalance();
   }
 
-  void openTokenStore() {
-    selectedTokenPack.value ??= _smallestPackCovering(tokenShortfall);
-    stage.value = AnalystSubscriptionStage.tokenStore;
+  /// Loads the packages and profile copy for [analyst] unless they are the
+  /// ones already in hand.
+  Future<void> _ensureDetails(Analyst analyst) async {
+    if (analystDetails.value?.analyst.id == analyst.id) return;
+    await loadDetails(analyst.id);
   }
-
-  void selectTokenPack(AiTokenPack pack) => selectedTokenPack.value = pack;
-
-  void returnToFeeReview() => stage.value = AnalystSubscriptionStage.feeReview;
 
   /// Returns the step to the analyst directory, e.g. when the user walks
   /// back into this step from a later one.
@@ -295,11 +284,8 @@ class AnalystSubscriptionController extends GetxController {
         stage.value = AnalystSubscriptionStage.selection;
         return true;
       case AnalystSubscriptionStage.feeReview:
+        // The review is always a step out of the profile.
         stage.value = AnalystSubscriptionStage.profile;
-        return true;
-      case AnalystSubscriptionStage.tokenStore:
-      case AnalystSubscriptionStage.tokensCredited:
-        stage.value = AnalystSubscriptionStage.feeReview;
         return true;
       case AnalystSubscriptionStage.activated:
         // Already activated, so back returns to the directory instead of
@@ -352,32 +338,20 @@ class AnalystSubscriptionController extends GetxController {
 
   // ------------------------------------------------------------ token wallet
 
-  /// Buys the selected AI Token pack and credits the wallet.
-  Future<void> purchaseSelectedTokenPack() async {
-    final pack = selectedTokenPack.value;
-    if (pack == null || isProcessingPayment.value) return;
+  /// Pulls the live coin wallet in, so a top-up bought on the Buy AI Credits
+  /// screen is reflected here. A no-op when the wallet is not loaded in this
+  /// session, which leaves the balance the step opened with.
+  Future<void> refreshTokenBalance() async {
+    if (!Get.isRegistered<CreditsController>()) return;
 
-    await _payDummy();
+    final credits = Get.find<CreditsController>();
+    await credits.refreshWallet();
 
-    _creditTokens(pack.totalTokens);
-    lastCreditedTokens.value = pack.totalTokens;
-    _hasToppedUp.value = true;
-    stage.value = AnalystSubscriptionStage.tokensCredited;
-  }
-
-  /// Stands in for the token checkout until the wallet endpoints exist.
-  Future<void> _payDummy() async {
-    isProcessingPayment.value = true;
-    try {
-      await Future<void>.delayed(_simulatedPaymentDuration);
-    } finally {
-      isProcessingPayment.value = false;
+    // A failed refresh still leaves the last known balance, which already
+    // carries anything bought in this session.
+    if (credits.walletError.value.isEmpty || credits.balance.value > 0) {
+      tokenBalance.value = credits.balance.value;
     }
-  }
-
-  void _creditTokens(int tokens) {
-    if (tokens <= 0) return;
-    tokenBalance.value += tokens;
   }
 
   void _debitTokens(int tokens) {
@@ -385,16 +359,9 @@ class AnalystSubscriptionController extends GetxController {
     tokenBalance.value = (tokenBalance.value - tokens).clamp(0, 1 << 31);
   }
 
-  AiTokenPack _smallestPackCovering(int tokens) {
-    for (final pack in tokenPacks) {
-      if (pack.totalTokens >= tokens) return pack;
-    }
-    return tokenPacks.last;
-  }
-
   /// Opening wallet balance. Nothing is cached on the device: the balance
   /// mirrors the live coin wallet when it is loaded, and otherwise starts
-  /// from the stand-in balance until the wallet endpoints exist.
+  /// from the stand-in balance until the wallet is fetched.
   void _seedTokenBalance() {
     final wallet = Get.isRegistered<CreditsController>()
         ? Get.find<CreditsController>().balance.value

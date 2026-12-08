@@ -60,6 +60,7 @@ class Analyst {
     required this.currency,
     this.profileImage,
     this.startingPrice,
+    this.renewalPrice,
     this.about,
     this.tradingStyle,
     this.marketsCovered,
@@ -80,6 +81,9 @@ class Analyst {
           : _asString(json['currency']),
       profileImage: _asStringOrNull(json['profile_image']),
       startingPrice: _asIntOrNull(json['starting_price']),
+      renewalPrice:
+          _asIntOrNull(json['renewal_price']) ??
+          _asIntOrNull(json['next_month_price']),
       about: _asStringOrNull(json['about']),
       tradingStyle: _asStringOrNull(json['trading_style']),
       marketsCovered: _asStringOrNull(json['markets_covered']),
@@ -99,8 +103,13 @@ class Analyst {
   /// Absolute image URL, or null while the analyst has no portrait.
   final String? profileImage;
 
-  /// Cheapest package price; only present in the list response.
+  /// Cheapest package price; only present in the list response. This is the
+  /// introductory price, i.e. what the first billing cycle costs.
   final int? startingPrice;
+
+  /// Price from the second billing cycle on. The API has no field for it
+  /// yet, so it stays null and the renewal row repeats the intro price.
+  final int? renewalPrice;
 
   final String? about;
   final String? tradingStyle;
@@ -119,6 +128,19 @@ class Analyst {
     final price = startingPriceLabel;
     return price == null ? null : '$price / month';
   }
+
+  /// First billing cycle, e.g. "₹199 / Month".
+  String? get introRateLabel {
+    final price = startingPriceLabel;
+    return price == null ? null : '$price / Month';
+  }
+
+  /// Every cycle after the first. Equal to [introRateLabel] until the API
+  /// reports a separate renewal price.
+  String? get renewalRateLabel {
+    final amount = renewalPrice ?? startingPrice;
+    return amount == null ? null : '${_money(amount, currency)} / Month';
+  }
 }
 
 /// A subscription package offered by an analyst.
@@ -134,6 +156,7 @@ class AnalystPackage {
     required this.currency,
     required this.aiTokensRequired,
     required this.validityDays,
+    this.renewalPrice,
   });
 
   factory AnalystPackage.fromJson(Map<String, dynamic> json) {
@@ -149,6 +172,9 @@ class AnalystPackage {
           : _asString(json['currency']),
       aiTokensRequired: _asInt(json['ai_tokens_required']),
       validityDays: _asInt(json['validity_days']),
+      renewalPrice:
+          _asIntOrNull(json['renewal_price']) ??
+          _asIntOrNull(json['next_month_price']),
     );
   }
 
@@ -158,13 +184,21 @@ class AnalystPackage {
   final String name;
   final String description;
 
-  /// Rupees, not paise.
+  /// Rupees, not paise. This is the introductory price — what the first
+  /// billing cycle costs.
   final int price;
   final String currency;
   final int aiTokensRequired;
   final int validityDays;
 
+  /// Price from the second billing cycle on, when the API reports one.
+  final int? renewalPrice;
+
   String get priceLabel => _money(price, currency);
+
+  /// What the subscription costs once the intro cycle ends. Equal to
+  /// [priceLabel] until the API carries a separate renewal price.
+  String get renewalPriceLabel => _money(renewalPrice ?? price, currency);
 
   String get periodLabel {
     if (validityDays <= 0) return '';
@@ -179,6 +213,19 @@ class AnalystPackage {
     if (validityDays % 30 != 0) return '$priceLabel / $validityDays days';
     final months = validityDays ~/ 30;
     return months == 1 ? '$priceLabel / month' : '$priceLabel / $months months';
+  }
+
+  /// First billing cycle as a rate, e.g. "₹199 / Month".
+  String get introRateLabel => _rateLabelFor(priceLabel);
+
+  /// Every cycle after the first.
+  String get renewalRateLabel => _rateLabelFor(renewalPriceLabel);
+
+  String _rateLabelFor(String amount) {
+    if (validityDays <= 0) return amount;
+    if (validityDays % 30 != 0) return '$amount / $validityDays Days';
+    final months = validityDays ~/ 30;
+    return months == 1 ? '$amount / Month' : '$amount / $months Months';
   }
 
   String get tokensLabel => IndianDigits.of(aiTokensRequired);
@@ -340,34 +387,4 @@ class AnalystSubscriptionReceipt {
   final Analyst? analyst;
   final AnalystPackage? package;
   final String message;
-}
-
-/// A purchasable bundle of AI Tokens. The token wallet has no endpoints yet,
-/// so these are priced locally.
-@immutable
-class AiTokenPack {
-  const AiTokenPack({
-    required this.id,
-    required this.tokens,
-    required this.priceRupees,
-    this.bonusPercent = 0,
-  });
-
-  final String id;
-  final int tokens;
-  final int priceRupees;
-  final int bonusPercent;
-
-  int get bonusTokens => (tokens * bonusPercent / 100).round();
-
-  int get totalTokens => tokens + bonusTokens;
-
-  String get tokensLabel => '${IndianDigits.of(tokens)} AI Tokens';
-
-  /// Token packs are priced locally in rupees until the wallet API exists.
-  String get priceLabel => _money(priceRupees, 'INR');
-
-  String? get bonusLabel => bonusPercent == 0
-      ? null
-      : '(+$bonusPercent% Bonus = ${IndianDigits.of(totalTokens)})';
 }

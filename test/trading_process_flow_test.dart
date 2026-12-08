@@ -77,8 +77,10 @@ void main() {
     await tester.tap(find.text('Create My Own Setup'));
     await next();
 
-    // The analyst step is already satisfied, so Next passes straight through.
+    // The analyst step is already satisfied: the subscribed analyst opens
+    // its profile, where Next passes straight through.
     expect(find.text('Step 4 of 8'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Pro Trader Analysis'));
     await next();
 
     expect(find.text('Trading Capital & Rules'), findsOneWidget);

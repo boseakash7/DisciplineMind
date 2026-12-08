@@ -3,11 +3,10 @@ import 'package:get/get.dart';
 
 import '../../../controller/analyst_subscription_controller.dart';
 import '../../../model/analyst_models.dart';
+import '../../credits/buy_credits_screen.dart';
 import '../../widgets/app_toast.dart';
 import '../widgets/setup_step_header.dart';
 import 'analyst_theme.dart';
-import 'views/ai_token_credited_view.dart';
-import 'views/ai_token_store_view.dart';
 import 'views/analyst_profile_view.dart';
 import 'views/analyst_selection_view.dart';
 import 'views/subscription_activated_view.dart';
@@ -66,25 +65,18 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
 
   // ----------------------------------------------------------------- actions
 
-  void _onSelectAnalyst(Analyst analyst) {
+  /// Tapping a card opens that analyst's profile, which is where the
+  /// subscription — or, when it is already held, "Next" — lives.
+  Future<void> _onOpenAnalyst(Analyst analyst) async {
     final rejected = _controller.selectAnalyst(analyst);
-    if (rejected != null) AppToast.showToast(rejected);
-  }
-
-  Future<void> _onSelectionNext() async {
-    final analyst = _controller.selectedAnalyst.value;
-    if (analyst == null) {
-      AppToast.showToast('Please select an analyst to continue');
-      return;
-    }
-    if (_controller.isSubscribedTo(analyst)) {
-      widget.onCompleted();
+    if (rejected != null) {
+      AppToast.showToast(rejected);
       return;
     }
     await _controller.openProfile();
   }
 
-  void _onProfileSubscribe() {
+  Future<void> _onProfileSubscribe() async {
     final analyst = _controller.selectedAnalyst.value;
     if (analyst != null && _controller.isSubscribedTo(analyst)) {
       widget.onCompleted();
@@ -94,7 +86,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
       AppToast.showToast('Please choose a subscription package');
       return;
     }
-    _controller.openFeeReview();
+    await _controller.openFeeReview();
   }
 
   Future<void> _onReviewConfirm() async {
@@ -107,7 +99,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
         requiredTokens: _controller.platformFeeTokens,
       );
       if (!mounted || !purchase) return;
-      _controller.openTokenStore();
+      await _openTokenPurchase();
       return;
     }
 
@@ -115,9 +107,24 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
     if (error != null) AppToast.showToast(error);
   }
 
-  Future<void> _onPayForTokens() async {
-    if (_controller.isProcessingPayment.value) return;
-    await _controller.purchaseSelectedTokenPack();
+  /// AI Tokens are the coins of the live wallet, so the top-up runs through
+  /// the same Buy AI Credits checkout the home and chat headers open.
+  Future<void> _openTokenPurchase() async {
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute<void>(builder: (_) => const BuyCreditsScreen()));
+    if (!mounted) return;
+
+    final shortfallBefore = _controller.tokenShortfall;
+    await _controller.refreshTokenBalance();
+    if (!mounted || shortfallBefore == 0) return;
+
+    if (_controller.hasEnoughTokens) {
+      AppToast.showToast(
+        'AI Tokens added. You can confirm your subscription now.',
+      );
+    }
   }
 
   Future<void> _onRetryDetails() async {
@@ -162,14 +169,12 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
         return AnalystSelectionView(
           step: _step,
           analysts: _controller.analysts,
-          selectedAnalyst: analyst,
           subscribedAnalystIds: _controller.subscribedAnalystIds,
+          subscriptionLimit: _controller.subscriptionLimit,
           isLoading: _controller.isLoadingAnalysts.value,
           errorMessage: _controller.analystsError.value,
           onRetry: _controller.loadAnalysts,
-          onSelect: _onSelectAnalyst,
-          onViewProfile: _controller.openProfile,
-          onNext: _onSelectionNext,
+          onOpenAnalyst: _onOpenAnalyst,
           onBack: widget.onBack,
         );
 
@@ -202,29 +207,8 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           tokenBalance: _controller.tokenBalance.value,
           hasEnoughTokens: _controller.hasEnoughTokens,
           isProcessing: _controller.isProcessingPayment.value,
-          onPurchaseTokens: _controller.openTokenStore,
+          onPurchaseTokens: _openTokenPurchase,
           onConfirm: _onReviewConfirm,
-          onBack: widget.onBack,
-        );
-
-      case AnalystSubscriptionStage.tokenStore:
-        return AiTokenStoreView(
-          step: _step,
-          packs: _controller.tokenPacks,
-          selectedPack: _controller.selectedTokenPack.value,
-          tokenBalance: _controller.tokenBalance.value,
-          isProcessing: _controller.isProcessingPayment.value,
-          onSelect: _controller.selectTokenPack,
-          onPay: _onPayForTokens,
-          onBack: widget.onBack,
-        );
-
-      case AnalystSubscriptionStage.tokensCredited:
-        return AiTokenCreditedView(
-          step: _step,
-          creditedTokens: _controller.lastCreditedTokens.value,
-          tokenBalance: _controller.tokenBalance.value,
-          onContinue: _controller.returnToFeeReview,
           onBack: widget.onBack,
         );
 
@@ -236,6 +220,9 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           analystName:
               analyst?.name ?? subscription.analystName ?? 'your analyst',
           activeCount: _controller.activeSubscriptions.length,
+          // The setup flow stops at one analyst; the second is added later
+          // from My Analyst Subscriptions.
+          canAddLater: _controller.canSubscribeToMoreLater,
           onContinue: widget.onCompleted,
           onAddAnother: _controller.canSubscribeToMore
               ? _controller.showDirectory

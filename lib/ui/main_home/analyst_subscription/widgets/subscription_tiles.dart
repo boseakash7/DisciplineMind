@@ -14,6 +14,7 @@ class SubscriptionFeeTile extends StatelessWidget {
     required this.amount,
     this.note,
     this.amountSuffix,
+    this.footnote,
   });
 
   final IconData icon;
@@ -26,6 +27,9 @@ class SubscriptionFeeTile extends StatelessWidget {
   /// Unit printed under the amount, e.g. "AI Tokens".
   final String? amountSuffix;
 
+  /// Line across the bottom of the tile, e.g. what the renewal costs.
+  final String? footnote;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -36,57 +40,75 @@ class SubscriptionFeeTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
         border: Border.all(color: AnalystTheme.border),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 26, color: AnalystTheme.purple),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AnalystTheme.label.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                  ),
-                ),
-                if (note != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    note!,
-                    style: AnalystTheme.caption.copyWith(fontSize: 11.5),
-                  ),
-                ],
-              ],
+          _body(),
+          if (footnote != null) ...[
+            const SizedBox(height: 9),
+            Divider(height: 1, color: AnalystTheme.border),
+            const SizedBox(height: 8),
+            Text(
+              footnote!,
+              style: AnalystTheme.caption.copyWith(fontSize: 11.5, height: 1.3),
             ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                amount,
-                style: const TextStyle(
-                  fontFamily: AnalystTheme.fontFamily,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AnalystTheme.ink,
-                ),
-              ),
-              if (amountSuffix != null)
-                Text(
-                  amountSuffix!,
-                  style: AnalystTheme.caption.copyWith(
-                    fontSize: 11,
-                    color: AnalystTheme.purple,
-                  ),
-                ),
-            ],
-          ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _body() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(icon, size: 26, color: AnalystTheme.purple),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: AnalystTheme.label.copyWith(
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+              if (note != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  note!,
+                  style: AnalystTheme.caption.copyWith(fontSize: 11.5),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              amount,
+              style: const TextStyle(
+                fontFamily: AnalystTheme.fontFamily,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AnalystTheme.ink,
+              ),
+            ),
+            if (amountSuffix != null)
+              Text(
+                amountSuffix!,
+                style: AnalystTheme.caption.copyWith(
+                  fontSize: 11,
+                  color: AnalystTheme.purple,
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

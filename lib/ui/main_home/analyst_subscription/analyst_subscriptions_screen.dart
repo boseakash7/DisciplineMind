@@ -205,9 +205,14 @@ class _AnalystSubscriptionsScreenState
                           analyst: _controller.analystFor(subscription),
                         ),
                       ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: _controller.subscriptions.isEmpty ? 16 : 4),
                   if (_controller.canSubscribeToMore)
-                    AddAnalystButton(onTap: _addAnotherAnalyst)
+                    AddAnalystButton(
+                      onTap: _addAnotherAnalyst,
+                      label: _controller.subscriptions.isEmpty
+                          ? 'Add Analyst'
+                          : 'Add Another Analyst',
+                    )
                   else
                     const _LimitReachedNote(),
                 ],

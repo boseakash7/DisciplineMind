@@ -7,8 +7,10 @@ import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_card.dart';
 import '../widgets/subscription_tiles.dart';
 
-/// Steps 4.2 and 4.5 — the charge breakdown the user confirms before the
+/// Step 4.2 — the charge breakdown the user confirms before the
 /// subscription is activated.
+///
+/// Reached from the analyst profile, which is where the package was chosen.
 class SubscriptionReviewView extends StatelessWidget {
   const SubscriptionReviewView({
     super.key,
@@ -58,6 +60,10 @@ class SubscriptionReviewView extends StatelessWidget {
           title: 'Advisory Fee\n(Research Analyst)',
           note: period.isEmpty ? '(${package.name})' : '($period)',
           amount: package.priceLabel,
+          // The intro rate is what is charged today; say what follows it.
+          footnote:
+              'Intro price for the first cycle · '
+              'Next month onwards ${package.renewalRateLabel}',
         ),
         SubscriptionFeeTile(
           icon: Icons.account_balance_wallet_outlined,

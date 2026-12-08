@@ -8,6 +8,7 @@ import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_avatar.dart';
 import '../widgets/analyst_icons.dart';
 import '../widgets/analyst_package_card.dart';
+import '../widgets/analyst_price_block.dart';
 import '../widgets/analyst_state_views.dart';
 import '../widgets/subscription_tiles.dart';
 
@@ -56,8 +57,10 @@ class AnalystProfileView extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: AnalystPrimaryButton(
-              label: alreadySubscribed ? 'Continue' : 'Subscribe',
-              onTap: canSubscribe ? onSubscribe : null,
+              // Already paid for, so the only thing left is to move the
+              // setup flow on to the next step.
+              label: alreadySubscribed ? 'Next' : 'Subscribe',
+              onTap: alreadySubscribed || canSubscribe ? onSubscribe : null,
             ),
           ),
         ],
@@ -166,15 +169,30 @@ class AnalystProfileView extends StatelessWidget {
     if (packages.length == 1) {
       final package = packages.first;
       return [
-        AnalystDetailRow(
-          icon: const Icon(
-            Icons.calendar_month_rounded,
-            size: 20,
-            color: AnalystTheme.purple,
-          ),
-          label: 'Subscription Fee',
-          value: package.rateLabel,
+        Row(
+          children: [
+            const Icon(
+              Icons.description_outlined,
+              size: 20,
+              color: AnalystTheme.purple,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Subscription Fee',
+              style: AnalystTheme.label.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 9),
+        AnalystPriceBlock(
+          introLabel: package.introRateLabel,
+          renewalLabel: package.renewalRateLabel,
+          showIcons: true,
+        ),
+        const SizedBox(height: 4),
       ];
     }
 

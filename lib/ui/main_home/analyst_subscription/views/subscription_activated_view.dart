@@ -20,6 +20,7 @@ class SubscriptionActivatedView extends StatelessWidget {
     required this.onContinue,
     required this.onAddAnother,
     required this.onBack,
+    this.canAddLater = true,
   });
 
   final SetupFlowStep? step;
@@ -31,8 +32,13 @@ class SubscriptionActivatedView extends StatelessWidget {
 
   final VoidCallback onContinue;
 
-  /// Null once the two-analyst limit is reached.
+  /// Null when this journey is done adding analysts — either the account
+  /// limit is reached or the setup flow stops at one.
   final VoidCallback? onAddAnother;
+
+  /// Whether the account still has room for another analyst, even though
+  /// this journey will not add it.
+  final bool canAddLater;
 
   final VoidCallback onBack;
 
@@ -105,6 +111,19 @@ class SubscriptionActivatedView extends StatelessWidget {
             style: AnalystTheme.caption.copyWith(fontSize: 12.5),
           ),
         ),
+        // Says where the unused slot lives, so the missing "Add Another
+        // Analyst" button does not read as a dead end.
+        if (onAddAnother == null && canAddLater) ...[
+          const SizedBox(height: 8),
+          Center(
+            child: Text(
+              'You can add another analyst any time from '
+              'My Analyst Subscriptions.',
+              textAlign: TextAlign.center,
+              style: AnalystTheme.caption.copyWith(fontSize: 12, height: 1.35),
+            ),
+          ),
+        ],
       ],
     );
   }

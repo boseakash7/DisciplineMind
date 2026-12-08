@@ -3,108 +3,261 @@ import 'package:flutter/material.dart';
 import '../../../../model/analyst_models.dart';
 import '../analyst_theme.dart';
 import 'analyst_avatar.dart';
+import 'analyst_price_block.dart';
 
-/// Selectable analyst row on the "Choose Your Analyst" screen.
+/// Analyst row on the "Choose Your Analyst" screen. Tapping it opens that
+/// analyst's profile, where the subscription is taken.
 class AnalystCard extends StatelessWidget {
   const AnalystCard({
     super.key,
     required this.analyst,
-    required this.selected,
     required this.onTap,
     this.subscribed = false,
+    this.disabled = false,
   });
 
   final Analyst analyst;
-  final bool selected;
+
+  /// The user already follows this analyst, so the row is highlighted.
   final bool subscribed;
+
+  /// No slot is left for this analyst, so the row is greyed and inert.
+  final bool disabled;
+
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 11),
-      child: Material(
-        color: selected ? AnalystTheme.selectedSurface : Colors.white,
-        borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
-        child: InkWell(
-          onTap: onTap,
+    final card = Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
-              border: Border.all(
-                color: selected ? AnalystTheme.purple : AnalystTheme.border,
-                width: selected ? 1.4 : 1,
+          boxShadow: [
+            BoxShadow(
+              color: AnalystTheme.purple.withValues(
+                alpha: subscribed ? 0.14 : 0,
               ),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AnalystAvatar.of(analyst),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+          ],
+        ),
+        child: Material(
+          color: subscribed
+              ? AnalystTheme.selectedSurface
+              : (disabled ? AnalystTheme.surface : Colors.white),
+          borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
+          child: InkWell(
+            onTap: disabled ? null : onTap,
+            borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AnalystTheme.cardRadius),
+                border: Border.all(
+                  color: subscribed ? AnalystTheme.purple : AnalystTheme.border,
+                  width: subscribed ? 1.5 : 1,
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(13, 13, 13, 13),
+              child: Column(
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        analyst.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AnalystTheme.cardTitle.copyWith(
-                          fontWeight: FontWeight.w700,
+                      AnalystAvatar.of(analyst, size: 52),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              analyst.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AnalystTheme.cardTitle.copyWith(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (analyst.sebiRegistrationNo.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                analyst.sebiRegistrationNo,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AnalystTheme.caption.copyWith(
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                if (analyst.sebiBadge.isNotEmpty)
+                                  _Chip(
+                                    label: analyst.sebiBadge,
+                                    icon: Icons.verified_rounded,
+                                    background: AnalystTheme.successSurface,
+                                    foreground: AnalystTheme.successText,
+                                  ),
+                                if (subscribed)
+                                  const _Chip(
+                                    label: 'Active',
+                                    background: AnalystTheme.chipSurface,
+                                    foreground: AnalystTheme.chipText,
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      if (analyst.sebiRegistrationNo.isNotEmpty)
-                        Text(
-                          analyst.sebiRegistrationNo,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AnalystTheme.caption.copyWith(fontSize: 12),
-                        ),
-                      Text(
-                        analyst.specialization,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AnalystTheme.caption.copyWith(fontSize: 12),
-                      ),
-                      const SizedBox(height: 7),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (analyst.startingRateLabel != null)
-                            _Chip(
-                              label: analyst.startingRateLabel!,
-                              icon: Icons.calendar_month_rounded,
-                              background: AnalystTheme.chipSurface,
-                              foreground: AnalystTheme.chipText,
-                            ),
-                          if (subscribed)
-                            const _Chip(
-                              label: 'Active',
-                              background: AnalystTheme.successSurface,
-                              foreground: AnalystTheme.successText,
-                            ),
-                        ],
+                      const SizedBox(width: 8),
+                      _OpenIndicator(
+                        subscribed: subscribed,
+                        disabled: disabled,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                  size: 22,
-                  color: selected
-                      ? AnalystTheme.purple
-                      : AnalystTheme.radioOutline,
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: AnalystTheme.border),
+                  const SizedBox(height: 11),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _Fact(
+                          icon: Icons.insights_rounded,
+                          label: 'Segments',
+                          value: analyst.specialization,
+                        ),
+                      ),
+                      const _FactDivider(),
+                      Expanded(
+                        child: _Fact(
+                          icon: Icons.workspace_premium_rounded,
+                          label: 'Experience',
+                          value: analyst.experienceLabel,
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Both prices, so the fee after the intro cycle is never a
+                  // surprise.
+                  if (analyst.introRateLabel case final intro?) ...[
+                    const SizedBox(height: 11),
+                    AnalystPriceBlock(
+                      introLabel: intro,
+                      renewalLabel: analyst.renewalRateLabel ?? intro,
+                      dense: true,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+
+    // Greyed out rather than hidden: the analyst stays visible, it simply
+    // cannot be opened while the slots are taken.
+    if (!disabled) return card;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 220),
+      opacity: 0.45,
+      child: card,
+    );
+  }
+}
+
+/// The "open this analyst" chevron, in the brand purple — muted once the
+/// row is locked because every slot is taken.
+class _OpenIndicator extends StatelessWidget {
+  const _OpenIndicator({required this.subscribed, required this.disabled});
+
+  final bool subscribed;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: subscribed,
+      enabled: !disabled,
+      label: subscribed
+          ? 'Subscribed analyst, open profile'
+          : 'Open analyst profile',
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: Center(
+          child: Icon(
+            Icons.chevron_right_rounded,
+            size: 26,
+            color: disabled ? AnalystTheme.disabled : AnalystTheme.purple,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the facts along the bottom of an analyst card.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 13, color: AnalystTheme.muted),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AnalystTheme.caption.copyWith(fontSize: 10.5),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AnalystTheme.label.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AnalystTheme.ink,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FactDivider extends StatelessWidget {
+  const _FactDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 28,
+      margin: const EdgeInsets.symmetric(horizontal: 9),
+      color: AnalystTheme.border,
     );
   }
 }

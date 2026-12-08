@@ -109,86 +109,75 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-/// Dashed call to action that starts another subscription.
+/// Solid call to action that starts a subscription. The label changes with
+/// the state: the first analyst reads "Add Analyst", later ones
+/// "Add Another Analyst".
 class AddAnalystButton extends StatelessWidget {
-  const AddAnalystButton({super.key, required this.onTap});
+  const AddAnalystButton({
+    super.key,
+    required this.onTap,
+    this.label = 'Add Another Analyst',
+  });
 
   final VoidCallback onTap;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: CustomPaint(
-        // In front of the fill, so the dashes stay visible.
-        foregroundPainter: const _DashedBorderPainter(
-          color: AnalystTheme.purple,
-          radius: 16,
-        ),
-        child: Container(
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AnalystTheme.surfaceStat,
-            borderRadius: BorderRadius.circular(16),
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        gradient: AnalystTheme.primaryGradient,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AnalystTheme.purple.withValues(alpha: 0.18),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add_rounded, size: 20, color: AnalystTheme.purple),
-              SizedBox(width: 8),
-              Text(
-                'Add Another Analyst',
-                style: TextStyle(
-                  fontFamily: AnalystTheme.fontFamily,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AnalystTheme.purple,
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.22),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AnalystTheme.fontFamily,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final outline = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & size,
-          Radius.circular(radius),
-        ).deflate(0.75),
-      );
-
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    const dash = 7.0;
-    const gap = 5.0;
-    for (final metric in outline.computeMetrics()) {
-      var start = 0.0;
-      while (start < metric.length) {
-        final end = (start + dash).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(start, end), paint);
-        start = end + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter old) =>
-      old.color != color || old.radius != radius;
 }
