@@ -647,6 +647,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.isActive) _syncOnTabFocus();
     });
+    _chatController.setChatScreenVisible(widget.isActive);
     WidgetsBinding.instance.addObserver(this);
     _checkPermissions();
     _loadMindControlPromptState();
@@ -685,6 +686,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(NotificationHandler.refreshPermissionStatus());
       if (widget.isActive) _syncOnTabFocus();
     }
+    // The watchlist poll must not keep running once the app leaves the screen.
+    if (!_chatController.isClosed) {
+      _chatController.setChatScreenVisible(
+        widget.isActive && state == AppLifecycleState.resumed,
+      );
+    }
   }
 
   @override
@@ -692,6 +699,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
       unawaited(NotificationHandler.setChatScreenVisible(widget.isActive));
+      if (!_chatController.isClosed) {
+        _chatController.setChatScreenVisible(widget.isActive);
+      }
     }
     if (widget.isActive && !oldWidget.isActive) {
       if (_hideMindControlGateTemporary) {
@@ -714,6 +724,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     if (widget.isActive) {
       unawaited(NotificationHandler.setChatScreenVisible(false));
+    }
+    if (!_chatController.isClosed) {
+      _chatController.setChatScreenVisible(false);
     }
     WidgetsBinding.instance.removeObserver(this);
     _jumpToLatestTimer?.cancel();
@@ -3153,11 +3166,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        (msg.tradingsymbol.isNotEmpty
-                                ? msg.tradingsymbol
-                                : msg.instrument)
-                            .substring(0, 1)
-                            .toUpperCase(),
+                        _avatarInitial(msg.tradingsymbol, msg.instrument),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
@@ -4713,11 +4722,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return btn == 'edit_button' || btn == 'edit_gtt_button';
   }
 
+  bool _isDeleteTradeButton(NewTradeOpportunityMessage msg) =>
+      msg.buttonType.toLowerCase() == 'delete_button';
+
+  /// A delete request bubble: the analyst's delete action, or a row the
+  /// backend marked `delete_button` without repeating the action — which is
+  /// how the watchlist delete request arrives.
+  bool _isDeleteTrade(NewTradeOpportunityMessage msg) {
+    if (_isDeleteTradeButton(msg)) return true;
+    return _isDeleteTradeAction(msg) && msg.buttonType == 'open_app_button';
+  }
+
+  /// One of the three analyst requests that need the user to act in their
+  /// trading app: Edit, Edit GTT or Delete.
+  ///
+  /// A watchlist user gets these as `button` rows carrying
+  /// `is_watchlist_flow: true`, so they must be told apart from an ordinary
+  /// watchlist trade signal, which keeps the ADD TO WATCHLIST prompt. Only
+  /// the explicit markers count here: an ordinary signal that merely carries
+  /// changed levels stays on the watchlist prompt exactly as before.
+  bool _isAnalystActionRequest(NewTradeOpportunityMessage msg) {
+    return _isEditTradeAction(msg) ||
+        _isEditTradeButton(msg) ||
+        _isDeleteTradeAction(msg) ||
+        _isDeleteTradeButton(msg);
+  }
+
+  /// Whether the payload carries enough of an instrument to draw the trade
+  /// card. Watchlist action requests can arrive with levels only.
+  bool _hasTradeCardDetails(NewTradeOpportunityMessage msg) {
+    return msg.tradeName.trim().isNotEmpty ||
+        msg.tradeSymbol.trim().isNotEmpty ||
+        msg.instrument.trim().isNotEmpty ||
+        msg.contract.trim().isNotEmpty;
+  }
+
   bool _isEditTrade(NewTradeOpportunityMessage msg) {
     // Delete rows can carry old SL/target history from the backend. That
     // history is informational and must not route the row into the
     // SL/Target Trailed edit UI.
-    if (_isDeleteTradeAction(msg)) return false;
+    if (_isDeleteTradeAction(msg) || _isDeleteTradeButton(msg)) return false;
     if (_isEditTradeAction(msg)) return true;
     if (_isEditTradeButton(msg)) return true;
     if (msg.slChanged || msg.tpChanged) return true;
@@ -4729,13 +4773,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return false;
   }
 
+  /// Edit / Edit GTT / Delete rows are separate action instances: an earlier
+  /// action on the same trade (adding it to the watchlist, confirming
+  /// execution) must not disable them. Only their own message id does.
+  bool _isTradeActionRequest(NewTradeOpportunityMessage msg) =>
+      _isEditTrade(msg) ||
+      _isDeleteTradeAction(msg) ||
+      _isDeleteTradeButton(msg);
+
   bool _isActionTaken(ChatMessage msg) {
     if (_chatController.isActionTakenFor(msg)) return true;
     final mId = msg.messageId.trim();
     if (mId.isNotEmpty && _actionTakenMessageIds.contains(mId)) return true;
     if (msg is NewTradeOpportunityMessage) {
       final tId = msg.tradeId.trim();
-      if (!_isEditTrade(msg) &&
+      if (!_isTradeActionRequest(msg) &&
           tId.isNotEmpty &&
           _actionTakenTradeIds.contains(tId)) {
         return true;
@@ -4743,7 +4795,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (msg is TradeExecutionPromptMessage) {
       final tId = msg.tradeData.tradeId.trim();
-      if (!_isEditTrade(msg.tradeData) &&
+      if (!_isTradeActionRequest(msg.tradeData) &&
           tId.isNotEmpty &&
           _actionTakenTradeIds.contains(tId)) {
         return true;
@@ -4844,11 +4896,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '$n. $t';
   }
 
+  /// Whether a backend line is the "open your trading app" instruction, i.e.
+  /// step 1, rather than the "tell me once it is done" line of step 2.
+  ///
+  /// The delete request can arrive as two rows (open_app_button then
+  /// delete_button) or, in the watchlist flow, as a single delete_button row
+  /// whose text is the open-the-app instruction.
+  bool _readsAsOpenAppInstruction(String text) {
+    final t = text.toLowerCase();
+    return t.contains('open trading') ||
+        t.contains('open your trading') ||
+        t.contains('go to trading') ||
+        t.contains('open the trading');
+  }
+
   String _deleteTradeStep1Text(NewTradeOpportunityMessage msg) {
-    if (msg.buttonType == 'open_app_button' && msg.apiMessage.isNotEmpty) {
+    final api = msg.apiMessage.trim();
+    final isOwnStep1 =
+        msg.buttonType == 'open_app_button' ||
+        (msg.buttonType == 'delete_button' && _readsAsOpenAppInstruction(api));
+    if (isOwnStep1 && api.isNotEmpty) {
       return _tradeDeleteStepLine(
         1,
-        msg.apiMessage,
+        api,
         'Go to Trading APP and delete the Trade',
       );
     }
@@ -4860,10 +4930,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   String _deleteTradeStep2Text(NewTradeOpportunityMessage msg) {
-    if (msg.buttonType == 'delete_button' && msg.apiMessage.isNotEmpty) {
+    final api = msg.apiMessage.trim();
+    if (msg.buttonType == 'delete_button' &&
+        api.isNotEmpty &&
+        !_readsAsOpenAppInstruction(api)) {
       return _tradeDeleteStepLine(
         2,
-        msg.apiMessage,
+        api,
         'Intimate me once you delete the Open Trade',
       );
     }
@@ -4874,22 +4947,54 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// The one instruction line a watchlist delete request shows, unnumbered
+  /// because there is only one step to take.
+  String _deleteInstructionText(NewTradeOpportunityMessage msg) {
+    final api = msg.apiMessage.trim();
+    if (api.isNotEmpty && _readsAsOpenAppInstruction(api)) return api;
+    return 'Go to Trading APP and delete the Trade';
+  }
+
+  /// Records the deletion against `delete/trade`, and for a watchlist / BM
+  /// row opens the trading app too, since that row has a single button.
+  ///
+  /// The delete is posted first so the request is not cut short when the
+  /// trading app takes the foreground.
+  Future<void> _confirmTradeDeleted(
+    NewTradeOpportunityMessage msg,
+    ChatController controller, {
+    required bool openTradingApp,
+  }) async {
+    final mId = msg.messageId.trim();
+    final tId = msg.tradeId.trim();
+    setState(() {
+      if (mId.isNotEmpty) _actionTakenMessageIds.add(mId);
+      if (tId.isNotEmpty) _actionTakenTradeIds.add(tId);
+    });
+    if (openTradingApp) _markTradingAppOpened(msg);
+    await controller.acknowledgeTradeDeleted(msg);
+    if (!mounted || !openTradingApp) return;
+    await _openTradingApp(msg, controller);
+  }
+
   Widget _buildNewTradeOpportunity(
     BuildContext context,
     NewTradeOpportunityMessage msg,
     ChatController controller,
   ) {
-    final isDark = _isDark(context);
-    if (msg.isWatchlistFlow) {
+    // A watchlist trade signal keeps the ADD TO WATCHLIST prompt. An Edit,
+    // Edit GTT or Delete request is an instruction to act in the trading
+    // app, so it uses the same two-step UI as every other user.
+    if (msg.isWatchlistFlow && !_isAnalystActionRequest(msg)) {
       return _buildAddToWatchlist(context, msg, controller);
+    }
+    // Delete is checked first: a `delete_button` row is a delete even when
+    // it also carries the old SL/Target history.
+    if (_isDeleteTrade(msg)) {
+      return _buildTradeDeleteCombinedMessage(context, msg, controller);
     }
     if (_isEditTrade(msg)) {
       return _buildTradeEditCombinedMessage(context, msg, controller);
-    }
-    if (_isDeleteTradeAction(msg) &&
-        (msg.buttonType == 'open_app_button' ||
-            msg.buttonType == 'delete_button')) {
-      return _buildTradeDeleteCombinedMessage(context, msg, controller);
     }
 
     final hasExecutionPrompt = controller.messages.any(
@@ -4951,6 +5056,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       fontSize: 14,
       fontWeight: FontWeight.bold,
     );
+    // Watchlist / BM: one button that deletes and opens the app.
+    final singleButton = msg.isWatchlistFlow;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -4961,44 +5068,113 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             style: titleStyle,
           ),
           const SizedBox(height: 8),
-          _buildTradeOpportunityCard(
-            context,
-            msg,
-            showInvalidOverlay: true,
-            hideMarketPrice: true,
-          ),
-          const SizedBox(height: 16),
+          // Drawn only when the payload carries the instrument; a watchlist
+          // delete request can arrive with the trade id alone.
+          if (_hasTradeCardDetails(msg)) ...[
+            _buildTradeOpportunityCard(
+              context,
+              msg,
+              showInvalidOverlay: true,
+              hideMarketPrice: true,
+            ),
+            const SizedBox(height: 16),
+          ],
           Text('Mind Control Guard is Deactivated', style: titleStyle),
           const SizedBox(height: 12),
-          Text(_deleteTradeStep1Text(msg), style: stepStyle),
-          const SizedBox(height: 8),
-          _tradePromptPrimaryButton(
-            label: 'Open Trading APP',
-            enabled: _showButtons(msg),
-            onTap: () {
-              _markTradingAppOpened(msg);
-              _openTradingApp(msg, controller);
-            },
-          ),
-          const SizedBox(height: 14),
-          Text(_deleteTradeStep2Text(msg), style: stepStyle),
-          const SizedBox(height: 8),
+          // A watchlist / BM user gets one button: the single tap records the
+          // deletion and opens the trading app. Everyone else keeps the two
+          // numbered steps.
+          if (singleButton) ...[
+            Text(_deleteInstructionText(msg), style: stepStyle),
+            const SizedBox(height: 8),
+          ] else ...[
+            Text(_deleteTradeStep1Text(msg), style: stepStyle),
+            const SizedBox(height: 8),
+            _tradePromptPrimaryButton(
+              label: 'Open Trading APP',
+              enabled: _showButtons(msg),
+              onTap: () {
+                _markTradingAppOpened(msg);
+                _openTradingApp(msg, controller);
+              },
+            ),
+            const SizedBox(height: 14),
+            Text(_deleteTradeStep2Text(msg), style: stepStyle),
+            const SizedBox(height: 8),
+          ],
           _tradePromptPrimaryButton(
             label: 'Trade Deleted',
             icon: !_showButtons(msg)
                 ? Icons.check_circle_outline_rounded
                 : null,
             isCompleted: !_showButtons(msg),
-            enabled: _showButtons(msg) && _hasOpenedTradingApp(msg),
-            onTap: () {
-              final mId = msg.messageId.trim();
-              final tId = msg.tradeId.trim();
-              if (mId.isNotEmpty)
-                setState(() => _actionTakenMessageIds.add(mId));
-              if (tId.isNotEmpty) setState(() => _actionTakenTradeIds.add(tId));
-              controller.acknowledgeTradeDeleted(msg);
-            },
+            enabled:
+                _showButtons(msg) &&
+                (singleButton || _hasOpenedTradingApp(msg)),
+            onTap: () => unawaited(
+              _confirmTradeDeleted(
+                msg,
+                controller,
+                openTradingApp: singleButton,
+              ),
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// The levels an edit request carries, for the case where the payload has
+  /// no instrument to draw a trade card from. Only the fields the analyst
+  /// actually changed are listed, as `entry_changed` / `sl_changed` /
+  /// `tp_changed` report them.
+  Widget _editedLevelsSummary(NewTradeOpportunityMessage msg, bool isDark) {
+    final rows = <({String label, String value})>[
+      if (msg.entryChanged && msg.entryRange.trim().isNotEmpty)
+        (label: 'New Entry', value: msg.entryRange.trim()),
+      if (msg.slChanged && msg.stopLoss.trim().isNotEmpty)
+        (label: 'New Stop Loss', value: msg.stopLoss.trim()),
+      if (msg.tpChanged && msg.frr.trim().isNotEmpty)
+        (label: 'New Target', value: msg.frr.trim()),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppColors.primary.withValues(alpha: 0.16)
+            : const Color(0xFFF4F2FE),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final row in rows) ...[
+            if (row != rows.first) const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    row.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: _secondaryText(isDark),
+                    ),
+                  ),
+                ),
+                Text(
+                  row.value,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: _headlineText(isDark),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -5042,6 +5218,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? '2. Intimate me once you update the GTT'
         : '2. Intimate me once you Trail your $titlePrefix';
     final btnLabel = isGttEdit ? 'GTT Updated' : '$titlePrefix Trailed';
+    // Watchlist / BM: one button that confirms the edit and opens the app.
+    final singleButton = msg.isWatchlistFlow;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -5050,39 +5228,61 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         children: [
           Text(cardTitle, style: titleStyle),
           const SizedBox(height: 8),
-          _buildTradeOpportunityCard(
-            context,
-            msg,
-            showInvalidOverlay: false,
-            hideMarketPrice: true,
-          ),
-          const SizedBox(height: 16),
+          // The card needs an instrument to be worth drawing; a watchlist
+          // edit request can arrive with the new levels alone.
+          if (_hasTradeCardDetails(msg)) ...[
+            _buildTradeOpportunityCard(
+              context,
+              msg,
+              showInvalidOverlay: false,
+              hideMarketPrice: true,
+            ),
+            const SizedBox(height: 16),
+          ] else ...[
+            _editedLevelsSummary(msg, isDark),
+            const SizedBox(height: 16),
+          ],
           Text('Mind Control Guard is Deactivated', style: titleStyle),
           const SizedBox(height: 12),
-          Text(
-            _tradeDeleteStepLine(1, backendText, backendText),
-            style: stepStyle,
-          ),
-          const SizedBox(height: 8),
-          _tradePromptPrimaryButton(
-            label: 'Open Trading APP',
-            enabled: _showButtons(msg),
-            onTap: () {
-              _markTradingAppOpened(msg);
-              _openTradingApp(msg, controller);
-            },
-          ),
-          const SizedBox(height: 14),
-          Text(step2Text, style: stepStyle),
-          const SizedBox(height: 8),
+          // A watchlist / BM user gets one button: the levels are already in
+          // the payload, so the single tap records the edit and opens the
+          // trading app. Everyone else keeps the two numbered steps.
+          if (singleButton) ...[
+            Text(backendText, style: stepStyle),
+            const SizedBox(height: 8),
+          ] else ...[
+            Text(
+              _tradeDeleteStepLine(1, backendText, backendText),
+              style: stepStyle,
+            ),
+            const SizedBox(height: 8),
+            _tradePromptPrimaryButton(
+              label: 'Open Trading APP',
+              enabled: _showButtons(msg),
+              onTap: () {
+                _markTradingAppOpened(msg);
+                _openTradingApp(msg, controller);
+              },
+            ),
+            const SizedBox(height: 14),
+            Text(step2Text, style: stepStyle),
+            const SizedBox(height: 8),
+          ],
           _tradePromptPrimaryButton(
             label: btnLabel,
             icon: !_showButtons(msg)
                 ? Icons.check_circle_outline_rounded
                 : null,
             isCompleted: !_showButtons(msg),
-            enabled: _showButtons(msg) && _hasOpenedTradingApp(msg),
-            onTap: () => _showTrailSlDialog(context, msg, controller),
+            enabled:
+                _showButtons(msg) &&
+                (singleButton || _hasOpenedTradingApp(msg)),
+            onTap: () => _confirmTradeEdit(
+              context,
+              msg,
+              controller,
+              isGttEdit: isGttEdit,
+            ),
           ),
         ],
       ),
@@ -6030,6 +6230,112 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Which levels an edit request is about. A GTT edit can move the entry as
+  /// well; a normal edit only ever touches SL / target, and a request with no
+  /// flags at all falls back to the stop loss, as it always has.
+  ///
+  /// Shared by the popup and the watchlist submit so the two cannot drift.
+  ({bool entry, bool sl, bool tp}) _editedFieldsOf(
+    NewTradeOpportunityMessage msg, {
+    required bool isGttEdit,
+  }) {
+    final hasFlags = msg.entryChanged || msg.slChanged || msg.tpChanged;
+    if (isGttEdit) {
+      return (
+        entry: msg.entryChanged || !hasFlags,
+        sl: msg.slChanged,
+        tp: msg.tpChanged,
+      );
+    }
+    return (
+      entry: false,
+      sl: msg.slChanged || !msg.tpChanged,
+      tp: msg.tpChanged,
+    );
+  }
+
+  /// Posts an Edit / Edit GTT confirmation using the levels the analyst
+  /// already sent, so the user is never asked to retype them.
+  ///
+  /// Returns false when the payload carries no level to send.
+  Future<bool> _submitEditFromPayload(
+    NewTradeOpportunityMessage msg,
+    ChatController controller, {
+    required bool isGttEdit,
+  }) async {
+    final fields = _editedFieldsOf(msg, isGttEdit: isGttEdit);
+    final entry = fields.entry ? msg.entryRange.trim() : '';
+    final sl = fields.sl ? msg.stopLoss.trim() : '';
+    final tp = fields.tp ? msg.frr.trim() : '';
+    if (entry.isEmpty && sl.isEmpty && tp.isEmpty) return false;
+
+    await controller.acknowledgeSlTrailed(
+      msg,
+      newEntry: entry.isEmpty ? null : entry,
+      newSl: sl.isEmpty ? null : sl,
+      newTp: tp.isEmpty ? null : tp,
+      isGttEdit: isGttEdit,
+    );
+    return true;
+  }
+
+  /// Step 2 of an Edit / Edit GTT request.
+  ///
+  /// A watchlist / BM user is never asked to type the levels: the analyst
+  /// already sent them, so the confirmation is posted straight from the
+  /// payload. Everyone else gets the popup, exactly as before.
+  void _confirmTradeEdit(
+    BuildContext context,
+    NewTradeOpportunityMessage msg,
+    ChatController controller, {
+    required bool isGttEdit,
+  }) {
+    if (msg.isWatchlistFlow) {
+      unawaited(
+        _confirmWatchlistEdit(context, msg, controller, isGttEdit: isGttEdit),
+      );
+      return;
+    }
+    _showTrailSlDialog(context, msg, controller);
+  }
+
+  /// The watchlist / BM edit request has a single button, so one tap does both
+  /// halves of the job: it records the edit and then opens the trading app.
+  ///
+  /// The edit is posted first so the request is not cut short when the trading
+  /// app takes the foreground.
+  Future<void> _confirmWatchlistEdit(
+    BuildContext context,
+    NewTradeOpportunityMessage msg,
+    ChatController controller, {
+    required bool isGttEdit,
+  }) async {
+    _markTradingAppOpened(msg);
+    final submitted = await _submitEditFromPayload(
+      msg,
+      controller,
+      isGttEdit: isGttEdit,
+    );
+    if (!mounted) return;
+    if (!submitted) {
+      // Nothing to send, so ask rather than dead-end the user on a request
+      // whose payload carries no levels.
+      _showTrailSlDialog(context, msg, controller);
+      return;
+    }
+    await _openTradingApp(msg, controller);
+  }
+
+  /// First letter for an avatar badge. Watchlist edit/delete requests can
+  /// arrive without a symbol, so an empty value must not crash the dialog.
+  String _avatarInitial(String primary, [String fallback = '']) {
+    for (final value in [primary, fallback]) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) return trimmed.substring(0, 1).toUpperCase();
+    }
+    return '•';
+  }
+
   void _showTrailSlDialog(
     BuildContext context,
     NewTradeOpportunityMessage msg,
@@ -6048,6 +6354,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (msg.tpChanged) {
       dialogTitle = 'Update Target';
     }
+
+    // A GTT edit can change Entry, SL and/or Target. Only the fields the
+    // analyst actually changed are asked for and sent; when the backend
+    // flags nothing, the entry is asked for as before.
+    final edited = _editedFieldsOf(msg, isGttEdit: isGttEdit);
+    final askGttEntry = isGttEdit && edited.entry;
+    final askGttSl = isGttEdit && edited.sl;
+    final askGttTp = isGttEdit && edited.tp;
 
     final slController = TextEditingController(text: msg.stopLoss);
     final tpController = TextEditingController(text: msg.frr);
@@ -6144,11 +6458,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       radius: 18,
                       backgroundColor: AppColors.primary.withOpacity(0.15),
                       child: Text(
-                        (msg.tradeName.trim().isNotEmpty
-                                ? msg.tradeName.trim()
-                                : msg.instrument)
-                            .substring(0, 1)
-                            .toUpperCase(),
+                        _avatarInitial(msg.tradeName, msg.instrument),
                         style: const TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,
@@ -6189,13 +6499,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 18),
 
-              if (isGttEdit)
-                _popupField('New GTT', gttController, '', isDark)
-              else ...[
-                if (msg.slChanged || (!msg.slChanged && !msg.tpChanged))
+              if (isGttEdit) ...[
+                if (askGttEntry)
+                  _popupField('New GTT', gttController, '', isDark),
+                if (askGttEntry && askGttSl) const SizedBox(height: 12),
+                if (askGttSl)
                   _popupField('New Stop Loss', slController, '', isDark),
-                if (msg.slChanged && msg.tpChanged) const SizedBox(height: 12),
-                if (msg.tpChanged)
+                if ((askGttEntry || askGttSl) && askGttTp)
+                  const SizedBox(height: 12),
+                if (askGttTp)
+                  _popupField('New Target', tpController, '', isDark),
+              ] else ...[
+                if (edited.sl)
+                  _popupField('New Stop Loss', slController, '', isDark),
+                if (edited.sl && edited.tp) const SizedBox(height: 12),
+                if (edited.tp)
                   _popupField('New Target', tpController, '', isDark),
               ],
               const SizedBox(height: 24),
@@ -6210,16 +6528,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     final vTp = tpController.text.trim();
                     Navigator.pop(ctx);
                     if (isGttEdit) {
+                      // Only the levels the analyst changed are sent; the
+                      // API keeps the rest of the GTT as it is.
                       await controller.acknowledgeSlTrailed(
                         msg,
-                        newEntry: vGtt,
+                        newEntry: askGttEntry ? vGtt : null,
+                        newSl: askGttSl ? vSl : null,
+                        newTp: askGttTp ? vTp : null,
                         isGttEdit: true,
                       );
                     } else {
                       await controller.acknowledgeSlTrailed(
                         msg,
-                        newSl: vSl,
-                        newTp: vTp,
+                        newSl: edited.sl ? vSl : null,
+                        newTp: edited.tp ? vTp : null,
                       );
                     }
                   },
@@ -6625,7 +6947,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   'own_setup';
               final isZenoAi = setupType == 'zeno_ai_signals';
 
-              if (msg.buttonType == 'trade_executed' || msg.isSlHit) {
+              // A GTT hit is checked first. The backend can stamp
+              // `button_type: trade_executed` on it, and that must not route it
+              // into the single-price target/SL confirmation: the entry hit is
+              // where the full trade levels are verified. `isSlHit` and
+              // `isTargetHit` are both defined as `!isGttHit && …`, so no
+              // target or SL hit can be caught here.
+              if (msg.isGttHit) {
+                if (isZenoAi && msg.tradeData != null) {
+                  _showTradeParamsPopup(context, msg.tradeData!, controller);
+                } else {
+                  _showTargetHitConfirmDialog(context, msg, controller);
+                }
+                return null;
+              } else if (msg.buttonType == 'trade_executed' || msg.isSlHit) {
                 // Watchlist flow confirms target and SL hits straight from the
                 // payload price, with no "at what price" popup. Every
                 // non-watchlist alert still asks.
@@ -6633,13 +6968,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   return _acknowledgeHitWithoutPopup(msg, controller);
                 }
                 _showTargetHitConfirmDialog(context, msg, controller);
-                return null;
-              } else if (msg.isGttHit) {
-                if (isZenoAi && msg.tradeData != null) {
-                  _showTradeParamsPopup(context, msg.tradeData!, controller);
-                } else {
-                  _showTargetHitConfirmDialog(context, msg, controller);
-                }
                 return null;
               }
               return controller.onTradeExecuted();

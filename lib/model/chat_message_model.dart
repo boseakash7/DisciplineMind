@@ -140,6 +140,11 @@ class NewTradeOpportunityMessage extends ChatMessage {
   /// Previous Target value from payload key `old_take_profit_history` (edit flow).
   final String oldTakeProfit;
 
+  /// Whether the GTT entry was edited (outer json `entry_changed`).
+  ///
+  /// Only the GTT edit flow sets it; a normal edit never changes the entry.
+  final bool entryChanged;
+
   /// Whether the SL was edited (extracted from outer json)
   final bool slChanged;
 
@@ -210,6 +215,7 @@ class NewTradeOpportunityMessage extends ChatMessage {
     this.tradeId = '',
     this.oldStopLoss = '',
     this.oldTakeProfit = '',
+    this.entryChanged = false,
     this.slChanged = false,
     this.tpChanged = false,
     this.apiMessage = '',
@@ -250,6 +256,7 @@ class NewTradeOpportunityMessage extends ChatMessage {
     String? tradeId,
     String? oldStopLoss,
     String? oldTakeProfit,
+    bool? entryChanged,
     bool? slChanged,
     bool? tpChanged,
     String? apiMessage,
@@ -284,6 +291,7 @@ class NewTradeOpportunityMessage extends ChatMessage {
       tradeId: tradeId ?? this.tradeId,
       oldStopLoss: oldStopLoss ?? this.oldStopLoss,
       oldTakeProfit: oldTakeProfit ?? this.oldTakeProfit,
+      entryChanged: entryChanged ?? this.entryChanged,
       slChanged: slChanged ?? this.slChanged,
       tpChanged: tpChanged ?? this.tpChanged,
       apiMessage: apiMessage ?? this.apiMessage,
@@ -605,6 +613,7 @@ List<ChatMessage> chatMessagesFromJson(Map<String, dynamic> json) {
   final buttonTypeOuter = (json['button_type'] ?? '').toString();
   final actionTaken = json['action_taken'];
   final outerTimestamp = (json['timestamp'] ?? '').toString();
+  final entryChanged = _parseBoolFlag(json['entry_changed']);
   final slChanged = _parseBoolFlag(json['sl_changed']);
   final tpChanged = _parseBoolFlag(json['tp_changed']);
 
@@ -963,6 +972,7 @@ List<ChatMessage> chatMessagesFromJson(Map<String, dynamic> json) {
         tradeId: tradeId,
         oldStopLoss: oldStopLoss,
         oldTakeProfit: oldTakeProfit,
+        entryChanged: entryChanged,
         slChanged: slChanged,
         tpChanged: tpChanged,
         apiMessage: message.trim(),
@@ -1043,6 +1053,7 @@ List<ChatMessage> chatMessagesFromJson(Map<String, dynamic> json) {
       tradeId: tradeId,
       oldStopLoss: oldStopLoss,
       oldTakeProfit: oldTakeProfit,
+      entryChanged: entryChanged,
       slChanged: slChanged,
       tpChanged: tpChanged,
       apiMessage: apiMessage,
@@ -1117,6 +1128,12 @@ String relativeTimeLabel(String raw, {DateTime? now}) {
   if (age.inDays == 1) return 'yesterday';
   return '${age.inDays} days ago';
 }
+
+/// Parses an epoch-seconds, epoch-millis or ISO chat timestamp.
+///
+/// Public because the watchlist grace period is counted from the timestamp
+/// the backend stamped on the request message.
+DateTime? parseChatTimestamp(String raw) => _parseFlexibleTimestamp(raw);
 
 DateTime? _parseFlexibleTimestamp(String raw) {
   final value = raw.trim();
