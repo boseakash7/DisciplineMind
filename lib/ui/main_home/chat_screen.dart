@@ -647,7 +647,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.isActive) _syncOnTabFocus();
     });
-    _chatController.setChatScreenVisible(widget.isActive);
     WidgetsBinding.instance.addObserver(this);
     _checkPermissions();
     _loadMindControlPromptState();
@@ -686,12 +685,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(NotificationHandler.refreshPermissionStatus());
       if (widget.isActive) _syncOnTabFocus();
     }
-    // The watchlist poll must not keep running once the app leaves the screen.
-    if (!_chatController.isClosed) {
-      _chatController.setChatScreenVisible(
-        widget.isActive && state == AppLifecycleState.resumed,
-      );
-    }
   }
 
   @override
@@ -699,9 +692,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
       unawaited(NotificationHandler.setChatScreenVisible(widget.isActive));
-      if (!_chatController.isClosed) {
-        _chatController.setChatScreenVisible(widget.isActive);
-      }
     }
     if (widget.isActive && !oldWidget.isActive) {
       if (_hideMindControlGateTemporary) {
@@ -715,8 +705,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _syncOnTabFocus() {
     if (_chatController.isClosed) return;
-    _chatController.loadNewMessages(
-      silent: _chatController.messages.isNotEmpty,
+    // Fallback for a dropped silent refresh push: syncFromServer upgrades to a
+    // full reload when a watchlist action is still waiting on the backend.
+    unawaited(
+      _chatController.syncFromServer(
+        silent: _chatController.messages.isNotEmpty,
+      ),
     );
   }
 
@@ -724,9 +718,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     if (widget.isActive) {
       unawaited(NotificationHandler.setChatScreenVisible(false));
-    }
-    if (!_chatController.isClosed) {
-      _chatController.setChatScreenVisible(false);
     }
     WidgetsBinding.instance.removeObserver(this);
     _jumpToLatestTimer?.cancel();

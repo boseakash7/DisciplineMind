@@ -10,8 +10,11 @@ import '../services/api/api_services.dart';
 import '../services/api/api_config.dart';
 import '../services/api/api_url.dart';
 import '../services/local_db.dart';
+import '../services/native_app_block_service.dart';
 import '../services/notification/notification_handler.dart';
+import '../services/session_guard.dart';
 import '../ui/auth/phone_login_screen.dart';
+import '../ui/widgets/app_toast.dart';
 
 class Common {
   static LocalStorageService storage = LocalStorageService();
@@ -64,13 +67,26 @@ class Common {
     }
   }
 
-  static Future<void> logout() async {
+  /// Clears the session and returns to the login screen.
+  ///
+  /// [notifyBackend] is false for a forced logout triggered by
+  /// `user/session/validate`: the server-side user may already be deleted, so
+  /// there is no session left to invalidate and the call would only delay the
+  /// cleanup. [message] is surfaced once the login screen is up, to explain an
+  /// unexpected sign-out.
+  static Future<void> logout({
+    bool notifyBackend = true,
+    String? message,
+  }) async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
     isLoggingOut.value = true;
 
     try {
-      await notifyBackendLogout();
+      SessionGuard.instance.stop();
+      if (notifyBackend) {
+        await notifyBackendLogout();
+      }
       await NotificationHandler.unsubscribeFromTradeAlerts();
       if (Get.isRegistered<ChatController>()) {
         Get.find<ChatController>().reset();
@@ -83,11 +99,22 @@ class Common {
       userData.value = null;
       GetStorage().remove('user_id');
       ApiService.clearPersistedSessionCookie();
+      // Leaving this set would carry the old account's routing into the next
+      // login.
+      ApiConfig.activeSetupType = null;
+      // A signed-out device must not be left with the broker apps blocked and
+      // no way to reach the setting that unblocks them.
+      try {
+        NativeAppBlockService().stopBlockingService();
+      } catch (_) {}
     } finally {
       isLoggingOut.value = false;
       _isLoggingOut = false;
     }
 
     Get.offAll(() => PhoneLoginScreen());
+    if (message != null && message.isNotEmpty) {
+      AppToast.showToast(message);
+    }
   }
 }

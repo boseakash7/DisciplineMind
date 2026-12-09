@@ -166,12 +166,6 @@ class ChatController extends GetxController {
     _takenActionTradeIds.clear();
     livePriceRefreshingTradeIds.clear();
     _supersededActionKeys.clear();
-    _watchlistGraceTimer?.cancel();
-    _watchlistGraceTimer = null;
-    _watchlistGraceFirstSeen.clear();
-    _watchlistGraceAttempts.clear();
-    _watchlistLiveTimer?.cancel();
-    _watchlistLiveTimer = null;
     currentUserId = null;
     isLoading.value = false;
     isRefreshing.value = false;
@@ -203,10 +197,6 @@ class ChatController extends GetxController {
   @override
   void onClose() {
     _userWorker?.dispose();
-    _watchlistGraceTimer?.cancel();
-    _watchlistGraceTimer = null;
-    _watchlistLiveTimer?.cancel();
-    _watchlistLiveTimer = null;
     _sessionVersion++;
     super.onClose();
   }
@@ -288,34 +278,6 @@ class ChatController extends GetxController {
   final Set<String> _takenActionMessageIds = <String>{};
   final Set<String> _takenActionTradeIds = <String>{};
 
-  /// Backend grace period for a watchlist / BM edit or delete request. When it
-  /// runs out a cron confirms the action for the user, so the row has to be
-  /// reloaded to show the settled state.
-  static const Duration watchlistActionGrace = Duration(seconds: 60);
-  Timer? _watchlistGraceTimer;
-
-  /// Gap between retries once the grace period is over and the row is still
-  /// pending — the cron may not have run the instant the 60 seconds elapsed.
-  static const Duration watchlistActionRetry = Duration(seconds: 5);
-
-  /// Safety stop for those retries: 5s × 120 ≈ 10 minutes. After that the row
-  /// is left to the ordinary refresh on resume / tab focus, so a backend that
-  /// never settles cannot keep the app polling forever.
-  static const int watchlistActionMaxRetries = 120;
-
-  /// When each pending watchlist action row was first seen, so a timestamp
-  /// the device cannot interpret still gets a sane deadline.
-  final Map<String, DateTime> _watchlistGraceFirstSeen = {};
-
-  /// Reloads already spent per pending row: the first once the grace period
-  /// ends, then one per [watchlistActionRetry] until the row settles.
-  final Map<String, int> _watchlistGraceAttempts = {};
-
-  /// How often the chat re-checks for new server messages while the watchlist
-  /// flow has something outstanding and the screen is actually on top.
-  static const Duration watchlistLivePoll = Duration(seconds: 5);
-  Timer? _watchlistLiveTimer;
-  bool _chatScreenVisible = false;
   final livePriceRefreshingTradeIds = <String>{}.obs;
   // Older rows disabled by a newer delete request. Include the row identity
   // because the backend can reuse a message_id for the delete update.
@@ -350,8 +312,12 @@ class ChatController extends GetxController {
   }
 
   /// Watchlist / BM analyst requests the user is expected to act on, and that
-  /// the backend auto-confirms once [watchlistActionGrace] is over.
-  bool _isWatchlistGraceAction(NewTradeOpportunityMessage msg) {
+  /// the backend auto-confirms on the user's behalf if they do not.
+  ///
+  /// The app does not time that window itself: the backend announces the
+  /// auto-confirm with a silent `watchlist_auto_refresh` data push, handled by
+  /// [handleWatchlistAutoRefresh].
+  bool _isWatchlistAutoAction(NewTradeOpportunityMessage msg) {
     if (!msg.isWatchlistFlow) return false;
     final buttonType = msg.buttonType.toLowerCase();
     return buttonType == 'edit_button' ||
@@ -359,124 +325,135 @@ class ChatController extends GetxController {
         buttonType == 'delete_button';
   }
 
-  String _watchlistGraceKey(NewTradeOpportunityMessage msg) =>
-      '${msg.messageId.trim()}|${msg.tradeId.trim()}|${msg.timestamp.trim()}'
-      '|${msg.buttonType.toLowerCase()}';
-
-  /// Arms the next refresh for the pending watchlist action whose turn comes
-  /// first. Nothing is pushed when the cron confirms the action, so the
-  /// conversation is reloaded once the grace period is over, and then every
-  /// [watchlistActionRetry] while the row is still pending — the cron does not
-  /// necessarily run the instant the 60 seconds elapse.
+  /// Which button a given auto-confirmed `flow` settles.
   ///
-  /// Each reload re-runs this, so the retries stop by themselves the moment
-  /// the row comes back settled, or disappears. Nothing is scheduled for a
-  /// non-watchlist row, or for a watchlist row that is already acted on.
-  void _scheduleWatchlistGraceRefresh() {
-    _watchlistGraceTimer?.cancel();
-    _watchlistGraceTimer = null;
+  /// `levels` and `trade_exit` settle an [AlertHitWithButtonMessage] instead,
+  /// so they are absent here and handled separately.
+  static const Map<String, String> _autoRefreshButtonTypes = {
+    'edit': 'edit_button',
+    'edit_gtt': 'edit_gtt_button',
+    'delete': 'delete_button',
+  };
 
-    final nowUtc = DateTime.now().toUtc();
-    Duration? shortest;
-    String? pendingKey;
+  /// Push `type: watchlist_auto_refresh` — the backend completed a watchlist
+  /// action for the user and the settled state has to be pulled in.
+  ///
+  /// The auto-confirm settles a row that is already on screen, which the
+  /// `direction=after` delta query cannot see, so the whole conversation is
+  /// reloaded and the server stays the source of truth for its contents.
+  ///
+  /// The reload alone does not always disable the button: the row comes back
+  /// with `action_taken` still falsy whenever the backend has not written it
+  /// yet, and for an edit / delete row nothing else can settle it (a
+  /// trade-level mark is ignored for those by design, since a later edit on
+  /// the same trade is a new action). So once the server state is in, the row
+  /// this push reports as auto-confirmed is settled locally by message id.
+  ///
+  /// Silent by contract — no toast, no local notification, no navigation.
+  Future<void> handleWatchlistAutoRefresh(Map<String, dynamic> data) async {
+    final pushUserId = (data['user_id'] ?? data['userId'] ?? '')
+        .toString()
+        .trim();
+    final userId = _resolvedUserId;
+    if (userId == null || userId.isEmpty) return;
+    // A token can outlive a logout, so ignore a push meant for another user.
+    if (pushUserId.isNotEmpty && pushUserId != userId) {
+      debugPrint(
+        '[ChatController] watchlist_auto_refresh ignored: '
+        'push user $pushUserId != current $userId',
+      );
+      return;
+    }
+
+    final flow = (data['flow'] ?? '').toString().trim().toLowerCase();
+    final tradeId = (data['trade_id'] ?? data['tradeId'] ?? '')
+        .toString()
+        .trim();
+    final autoConfirmed = (data['auto_confirmed'] ?? '1').toString().trim();
+
+    debugPrint(
+      '[ChatController] watchlist_auto_refresh: flow=$flow trade=$tradeId '
+      'event=${data['event_type']} auto_confirmed=$autoConfirmed',
+    );
+
+    await loadMessages(refresh: true, silent: true);
+
+    if (autoConfirmed == '0' || autoConfirmed.toLowerCase() == 'false') return;
+    _settleAutoConfirmedWatchlistRows(flow: flow, tradeId: tradeId);
+  }
+
+  /// Disables the pending row the auto-confirm push just reported, when the
+  /// reloaded server state still shows it as awaiting the user.
+  ///
+  /// Matching is deliberately narrow — the flow's own button type, the push's
+  /// `trade_id` when it carries one, and only the **oldest** pending match.
+  /// One push settles one action: if the user has since been sent a second
+  /// request of the same kind on the same trade, that newer row is still
+  /// genuinely theirs to answer and must stay live.
+  void _settleAutoConfirmedWatchlistRows({
+    required String flow,
+    required String tradeId,
+  }) {
+    final buttonType = _autoRefreshButtonTypes[flow];
+    final isHitFlow = flow == 'levels' || flow == 'trade_exit';
+    final settled = <String>[];
 
     for (final message in messages) {
-      if (message is! NewTradeOpportunityMessage) continue;
-      if (!_isWatchlistGraceAction(message)) continue;
+      if (settled.isNotEmpty) break;
       if (isActionTakenFor(message)) continue;
+      final messageId = message.messageId.trim();
+      if (messageId.isEmpty) continue;
 
-      final key = _watchlistGraceKey(message);
-      final attempts = _watchlistGraceAttempts[key] ?? 0;
-      if (attempts >= watchlistActionMaxRetries) continue;
-
-      Duration remaining;
-      if (attempts > 0) {
-        // The grace period has already been waited out once; keep checking.
-        remaining = watchlistActionRetry;
-      } else {
-        final firstSeen = _watchlistGraceFirstSeen.putIfAbsent(
-          key,
-          () => nowUtc,
-        );
-        // Prefer the backend timestamp, but only when the device can read it
-        // as a believable age; an ISO string without a zone can land hours
-        // away.
-        remaining = watchlistActionGrace - nowUtc.difference(firstSeen);
-        final sentAt = parseChatTimestamp(message.timestamp)?.toUtc();
-        if (sentAt != null) {
-          final age = nowUtc.difference(sentAt);
-          if (!age.isNegative && age <= watchlistActionGrace) {
-            final fromTimestamp = watchlistActionGrace - age;
-            if (fromTimestamp < remaining) remaining = fromTimestamp;
-          }
-        }
-        // Small buffer so the cron has finished writing before the reload.
-        remaining += const Duration(seconds: 2);
-      }
-      if (remaining.isNegative) remaining = Duration.zero;
-
-      if (shortest == null || remaining < shortest) {
-        shortest = remaining;
-        pendingKey = key;
-      }
-    }
-
-    if (shortest == null || pendingKey == null) return;
-    final key = pendingKey;
-    _watchlistGraceTimer = Timer(shortest, () {
-      _watchlistGraceTimer = null;
-      _watchlistGraceAttempts[key] = (_watchlistGraceAttempts[key] ?? 0) + 1;
-      loadMessages(refresh: true, silent: true);
-    });
-  }
-
-  /// Told by the chat screen whether it is the visible tab of a foreground
-  /// app. The watchlist poll only runs while that is true.
-  void setChatScreenVisible(bool visible) {
-    if (_chatScreenVisible == visible) return;
-    _chatScreenVisible = visible;
-    // Becoming visible already triggers a refresh from the screen's tab-focus
-    // and resume handlers, so only the poll is started here.
-    _syncWatchlistLivePolling();
-  }
-
-  /// Whether the watchlist / BM conversation is still waiting on something.
-  ///
-  /// Either the user has a row to act on, or the server owes the chat its next
-  /// message: the entry-level hit for a trade that was added to the watchlist,
-  /// or the cron's auto-confirm for an edit / delete request. A trade is done
-  /// once its target or SL hit has arrived.
-  bool _hasOpenWatchlistWork() {
-    final closedTradeIds = <String>{};
-    for (final message in messages) {
-      if (message is! AlertHitWithButtonMessage) continue;
-      if (!message.isTargetHit && !message.isSlHit) continue;
-      final id = message.tradeId.trim().isNotEmpty
-          ? message.tradeId.trim()
-          : (message.tradeData?.tradeId.trim() ?? '');
-      if (id.isNotEmpty) closedTradeIds.add(id);
-    }
-
-    for (final message in messages) {
       if (message is NewTradeOpportunityMessage) {
+        // levels / trade_exit settle a hit row, never an edit or delete
+        // request the user still owes an answer on.
+        if (isHitFlow) continue;
         if (!message.isWatchlistFlow) continue;
-        // A row the user has not answered yet; for an edit / delete request
-        // the cron answers it for them once the grace period is over.
-        if (!isActionTakenFor(message)) return true;
-        final tradeId = message.tradeId.trim();
-        if (tradeId.isEmpty) continue;
-        // Added to the watchlist and not closed out: the hit alerts are still
-        // to come.
-        if (!closedTradeIds.contains(tradeId)) return true;
+        if (tradeId.isNotEmpty && message.tradeId.trim() != tradeId) continue;
+        final rowButton = message.buttonType.toLowerCase();
+        if (buttonType != null) {
+          if (rowButton != buttonType) continue;
+        } else if (!_isWatchlistAutoAction(message)) {
+          // Unknown flow: only settle rows the backend auto-confirms at all.
+          continue;
+        }
+        settled.add(messageId);
       } else if (message is AlertHitWithButtonMessage) {
-        if (message.isWatchlistFlow && !isActionTakenFor(message)) return true;
+        if (!isHitFlow && buttonType != null) continue;
+        if (!message.isWatchlistFlow) continue;
+        final rowTradeId = message.tradeId.trim().isNotEmpty
+            ? message.tradeId.trim()
+            : (message.tradeData?.tradeId.trim() ?? '');
+        if (tradeId.isNotEmpty && rowTradeId != tradeId) continue;
+        settled.add(messageId);
       }
     }
-    return false;
+
+    if (settled.isEmpty) {
+      debugPrint(
+        '[ChatController] watchlist_auto_refresh: no pending row left to '
+        'settle (flow=$flow trade=$tradeId)',
+      );
+      return;
+    }
+
+    for (final messageId in settled) {
+      // By message id only: a trade-level mark does not disable an edit or
+      // delete row, and must not leak onto the trade's other actions.
+      markActionTaken(messageId: messageId);
+    }
+    if (flow == 'levels') {
+      // The "entry level is hit" button also reads the auto-applied set.
+      markWatchlistLevelsAutoApplied(tradeId: tradeId);
+    }
+    debugPrint(
+      '[ChatController] watchlist_auto_refresh settled ${settled.length} '
+      'row(s) locally: $settled',
+    );
   }
 
   /// Whether a watchlist row is waiting for a confirmation the backend can
-  /// make on the user's behalf — the cron's auto-confirm for an edit / delete
+  /// make on the user's behalf — the auto-confirm for an edit / delete
   /// request, or the auto-applied levels after a hit.
   ///
   /// That settles an **existing** row rather than adding one, which the
@@ -484,7 +461,7 @@ class ChatController extends GetxController {
   bool _hasPendingWatchlistConfirmation() {
     for (final message in messages) {
       if (message is NewTradeOpportunityMessage) {
-        if (_isWatchlistGraceAction(message) && !isActionTakenFor(message)) {
+        if (_isWatchlistAutoAction(message) && !isActionTakenFor(message)) {
           return true;
         }
       } else if (message is AlertHitWithButtonMessage) {
@@ -494,32 +471,19 @@ class ChatController extends GetxController {
     return false;
   }
 
-  /// Starts or stops the watchlist poll to match the current state.
+  /// Pulls the chat back in sync when the screen gains focus or the app
+  /// resumes.
   ///
-  /// Nothing is polled for a non-watchlist conversation, for a watchlist
-  /// conversation with nothing outstanding, or while the chat is off screen.
-  void _syncWatchlistLivePolling() {
-    final shouldPoll = _chatScreenVisible && _hasOpenWatchlistWork();
-    if (!shouldPoll) {
-      _watchlistLiveTimer?.cancel();
-      _watchlistLiveTimer = null;
-      return;
+  /// This is the fallback for the silent push, which is best-effort: Android
+  /// dozing, a revoked notification permission or a terminated app can all
+  /// drop it. A row waiting on a backend auto-confirm needs the full reload
+  /// for the same reason as in [handleWatchlistAutoRefresh]; everything else
+  /// is served by the cheap delta query.
+  Future<void> syncFromServer({bool silent = true}) {
+    if (_hasPendingWatchlistConfirmation()) {
+      return loadMessages(refresh: true, silent: silent);
     }
-    if (_watchlistLiveTimer != null) return;
-    _watchlistLiveTimer = Timer.periodic(watchlistLivePoll, (timer) {
-      if (!_chatScreenVisible || !_hasOpenWatchlistWork()) {
-        timer.cancel();
-        _watchlistLiveTimer = null;
-        return;
-      }
-      // A pending confirmation changes a row that is already on screen, so
-      // the cheap delta query would never notice it.
-      if (_hasPendingWatchlistConfirmation()) {
-        loadMessages(refresh: true, silent: true);
-      } else {
-        loadNewMessages(silent: true);
-      }
-    });
+    return loadNewMessages(silent: silent);
   }
 
   List<ChatMessage> _applyLocallyTakenActions(List<ChatMessage> list) {
@@ -1124,8 +1088,6 @@ class ChatController extends GetxController {
           ),
         );
         hasMoreOlderMessages.value = true;
-        _scheduleWatchlistGraceRefresh();
-        _syncWatchlistLivePolling();
 
         if (messages.isEmpty && _emptyLoadRetryCount < 3) {
           _emptyLoadRetryCount++;
@@ -1216,8 +1178,6 @@ class ChatController extends GetxController {
             prepend: false,
           );
           messages.assignAll(merged);
-          _scheduleWatchlistGraceRefresh();
-          _syncWatchlistLivePolling();
 
           // A newly received fomo_delete updates an older server row. Refresh
           // the complete conversation once, silently, so the server remains

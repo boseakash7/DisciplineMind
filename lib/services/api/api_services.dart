@@ -366,20 +366,31 @@ class ApiService extends GetxService {
       }
 
       if (parsedResponse != null && parsedResponse['status'] == 'ok') {
-        result = ApiResponse.success(parsedResponse);
+        result = ApiResponse.success(parsedResponse, raw: parsedResponse);
       } else if (parsedResponse != null &&
           parsedResponse.containsKey('payload')) {
         final payload = parsedResponse['payload'];
-        final msg = payload?.toString().trim() ?? '';
+        // A map payload carries a structured error (e.g. a session code); its
+        // toString is not fit to show a user, so fall back to the generic
+        // message and let the caller read `raw` for the detail.
+        final msg = payload is Map || payload is List
+            ? ''
+            : (payload?.toString().trim() ?? '');
         if (msg.isNotEmpty &&
             !msg.startsWith('<') &&
             !msg.contains('Exception:')) {
-          result = ApiResponse.error(msg);
+          result = ApiResponse.error(msg, raw: parsedResponse);
         } else {
-          result = ApiResponse.error('Something went wrong. Please try again.');
+          result = ApiResponse.error(
+            'Something went wrong. Please try again.',
+            raw: parsedResponse,
+          );
         }
       } else {
-        result = ApiResponse.error('Something went wrong. Please try again.');
+        result = ApiResponse.error(
+          'Something went wrong. Please try again.',
+          raw: parsedResponse,
+        );
       }
     } catch (e, stack) {
       debugPrint(

@@ -104,6 +104,27 @@ class NotificationHandler {
     _dmtScoreAutoOpenScoreDate = null;
   }
 
+  /// Silent, data-only refresh signal for the watchlist / BM auto-actions.
+  ///
+  /// The backend completes a watchlist action for the user and announces it
+  /// with this type. It carries no `notification` payload and must never be
+  /// surfaced to the user — it only tells the app to re-read server state.
+  static const String watchlistAutoRefreshType = 'watchlist_auto_refresh';
+
+  static String _notificationType(Map<String, dynamic> data) =>
+      (data['type'] ??
+              data['notification_type'] ??
+              data['message_type'] ??
+              data['event'] ??
+              data['category'] ??
+              '')
+          .toString()
+          .trim()
+          .toLowerCase();
+
+  static bool isWatchlistAutoRefresh(Map<String, dynamic> data) =>
+      _notificationType(data) == watchlistAutoRefreshType;
+
   static void _maybeMarkDmtScoreAutoOpen(Map<String, dynamic> data) {
     final type =
         (data['type'] ?? data['notification_type'] ?? data['category'] ?? '')
@@ -269,6 +290,19 @@ class NotificationHandler {
       message.data,
       notificationKey: message.messageId ?? message.hashCode.toString(),
     );
+
+    // A silent refresh signal carries no notification payload. The Android
+    // branch below falls back to a generic title/body when one is missing, so
+    // without this the user would see a stray banner for a background refresh.
+    if (isWatchlistAutoRefresh(message.data)) {
+      if (kDebugMode) {
+        debugPrint(
+          '[Notification] silent $watchlistAutoRefreshType handled, '
+          'no notification shown',
+        );
+      }
+      return;
+    }
 
     if (Platform.isAndroid) {
       if (_isChatScreenVisible) {

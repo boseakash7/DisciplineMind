@@ -53,8 +53,21 @@ class Payload {
     tradingSetupType = json['trading_setup_type']?.toString();
     dmtLevelId = int.tryParse(json['dmt_level_id']?.toString() ?? '');
     dmtLevelCode = json['dmt_level_code']?.toString();
-    isMindControllActive = _asBool(json['is_mind_controll_active']);
+    // Login sends `is_mind_controll_active`; session/validate sends
+    // `is_mind_control_active`. Accept either.
+    isMindControllActive = _asBool(
+      json['is_mind_controll_active'] ?? json['is_mind_control_active'],
+    );
   }
+
+  /// Keys that carry the mind-control flag, in either backend spelling.
+  ///
+  /// [_asBool] cannot distinguish "absent" from "false", so a caller merging a
+  /// partial user object has to check presence itself before overwriting.
+  static const List<String> mindControlActiveKeys = [
+    'is_mind_controll_active',
+    'is_mind_control_active',
+  ];
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};

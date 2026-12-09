@@ -4,6 +4,7 @@ import 'package:discipline_mind/services/api/api_url.dart';
 import 'package:discipline_mind/services/app_block_preferences_service.dart';
 import 'package:discipline_mind/services/native_app_block_service.dart';
 import 'package:discipline_mind/services/notification/notification_handler.dart';
+import 'package:discipline_mind/services/session_guard.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/ui/auth/phone_login_screen.dart';
 import 'package:discipline_mind/ui/main_home/main_home.dart';
@@ -17,7 +18,6 @@ import '../common/device_utils.dart';
 import '../controller/chat_controller.dart';
 import '../model/login_reponse_model.dart';
 import '../model/otp_auth_models.dart';
-import '../services/api/api_config.dart';
 import '../services/api/api_reponse.dart';
 import '../services/api/api_services.dart';
 import '../services/local_db.dart';
@@ -78,6 +78,7 @@ class AuthController extends GetxController {
     } catch (e, stack) {
       debugPrint('[AuthController] FCM sync error: $e\n$stack');
     }
+    SessionGuard.instance.start();
     if (navigateAfterLogin) {
       await _navigateAfterLogin();
     }
@@ -144,21 +145,37 @@ class AuthController extends GetxController {
 
   Future<void> autoLogin() async {
     final session = storage.getUserSession();
-    if (session != null && session.payload?.id != null) {
-      final id = session.payload!.id.toString();
-      print("User ID (Auto Login): $id");
-      Common.userData.value = session;
-      GetStorage().write('user_id', id);
-      final blockService = NativeAppBlockService();
-      unawaited(blockService.saveUserIdForOverlay(id));
-      unawaited(checkAndStartTradingBlockIfPermitted(explicitUserId: id));
-      try {
-        await _syncFcmAndSubscribe(id);
-      } catch (_) {}
-      await _navigateAfterLogin();
-    } else {
+    if (session == null || session.payload?.id == null) {
       Get.offAll(() => PhoneLoginScreen());
+      return;
     }
+
+    // The stored session is restored without the server's say-so, so an
+    // account deleted while the app was closed would otherwise stay logged in.
+    // Only a positive "this user is gone" logs out here: offline, a timeout or
+    // a server error all fall through and use the cached session.
+    final validation = await SessionGuard.instance.validateStoredSession(
+      session,
+    );
+    if (validation.isInvalid) {
+      // validateStoredSession already cleared the session and routed to login.
+      return;
+    }
+
+    // Take the refreshed profile when the backend sent one.
+    final current = storage.getUserSession() ?? session;
+    final id = current.payload!.id.toString();
+    print("User ID (Auto Login): $id");
+    Common.userData.value = current;
+    GetStorage().write('user_id', id);
+    final blockService = NativeAppBlockService();
+    unawaited(blockService.saveUserIdForOverlay(id));
+    unawaited(checkAndStartTradingBlockIfPermitted(explicitUserId: id));
+    try {
+      await _syncFcmAndSubscribe(id);
+    } catch (_) {}
+    SessionGuard.instance.start();
+    await _navigateAfterLogin();
   }
 
   void signUp({
@@ -228,19 +245,7 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> logout() async {
-    await Common.notifyBackendLogout();
-    storage.clearLogin();
-    Common.userData.value = null;
-    GetStorage().remove('user_id');
-    ApiService.clearPersistedSessionCookie();
-    ApiConfig.activeSetupType = null;
-    try {
-      NativeAppBlockService().stopBlockingService();
-    } catch (_) {}
-    if (Get.isRegistered<ChatController>()) {
-      Get.delete<ChatController>(force: true);
-    }
-    Get.offAll(() => PhoneLoginScreen());
-  }
+  /// Kept as the controller-level entry point; the cleanup itself lives in
+  /// [Common.logout] so a manual logout and a forced one behave identically.
+  Future<void> logout() => Common.logout();
 }

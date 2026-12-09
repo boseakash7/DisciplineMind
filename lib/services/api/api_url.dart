@@ -21,6 +21,11 @@ class ApiUrl {
 
   static const String loginUrl = "user/login";
   static const String logoutUrl = "user/logout";
+
+  /// Checks the locally stored session against the server (POST form:
+  /// user_id, email, phone). Returns `payload.session_valid` or the
+  /// `SESSION_INVALID` code when the user no longer exists.
+  static const String sessionValidate = "user/session/validate";
   static const String sendOtpUrl = "user/send-otp";
   static const String verifyOtpUrl = "user/verify-otp";
   static const String searchInstrument = "instrument/search";

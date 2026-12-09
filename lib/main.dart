@@ -11,6 +11,7 @@ import 'package:discipline_mind/controller/mct_plan_notification_controller.dart
 import 'package:discipline_mind/firebase_options.dart';
 import 'package:discipline_mind/services/notification/notification_handler.dart';
 import 'package:discipline_mind/services/native_app_block_service.dart';
+import 'package:discipline_mind/services/session_guard.dart';
 import 'package:discipline_mind/services/app_diagnostic_logger.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/ui/onboarding/post_login_trading_block_screen.dart';
@@ -99,7 +100,24 @@ void _refreshUserAlertsOnNotification({int attempt = 0}) {
 void _showImmediateNotificationMessage(Map<String, dynamic> data) {
   _refreshMctPlanOnNotification(data);
   _markWatchlistAutoLevelsOnNotification(data);
+  _refreshWatchlistOnAutoRefreshNotification(data);
   _showImmediateNotificationMessageWithRetry(data);
+}
+
+/// Silent push `type: watchlist_auto_refresh` — the backend completed a
+/// watchlist action for the user (levels set, exit confirmed, edit / GTT edit /
+/// delete confirmed) and the app has to re-read the settled server state.
+///
+/// Replaces the old client-side timer that waited out the backend's grace
+/// period and then polled. Refresh only: nothing is rendered from the payload,
+/// and no notification is shown for it.
+void _refreshWatchlistOnAutoRefreshNotification(Map<String, dynamic> data) {
+  if (!NotificationHandler.isWatchlistAutoRefresh(data)) return;
+
+  final chatController = Get.isRegistered<ChatController>()
+      ? Get.find<ChatController>()
+      : Get.put(ChatController(), permanent: true);
+  unawaited(chatController.handleWatchlistAutoRefresh(data));
 }
 
 /// Push `type: watchlist_auto_levels` — the backend applied the trade levels
@@ -212,7 +230,9 @@ void _refreshChatOnAppResumed() {
   final userId = Common.userData.value?.payload?.id?.toString();
   if (userId == null || userId.isEmpty) return;
   if (!Get.isRegistered<ChatController>()) return;
-  unawaited(Get.find<ChatController>().loadNewMessages(silent: true));
+  // Catches a silent watchlist refresh push that was dropped or deferred while
+  // the app was in the background.
+  unawaited(Get.find<ChatController>().syncFromServer(silent: true));
 }
 
 bool _initialMessageCheckDone = false;
@@ -320,6 +340,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _onAppResumed();
       _refreshChatOnAppResumed();
+      // Catches an account deleted or a database reset while the app was in
+      // the background.
+      SessionGuard.instance.onAppResumed();
     }
   }
 

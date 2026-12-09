@@ -217,9 +217,10 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
         return SubscriptionActivatedView(
           step: _step,
           subscription: subscription,
+          analyst: analyst,
+          package: package,
           analystName:
               analyst?.name ?? subscription.analystName ?? 'your analyst',
-          activeCount: _controller.activeSubscriptions.length,
           // The setup flow stops at one analyst; the second is added later
           // from My Analyst Subscriptions.
           canAddLater: _controller.canSubscribeToMoreLater,

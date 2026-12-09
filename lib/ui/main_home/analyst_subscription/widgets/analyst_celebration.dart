@@ -46,12 +46,18 @@ class AnalystCelebration extends StatelessWidget {
     this.badgeColor = AnalystTheme.success,
     this.badgeSize = 84,
     this.illustration,
+    this.badge,
   });
 
   final IconData icon;
   final Color badgeColor;
   final double badgeSize;
   final Widget? illustration;
+
+  /// Replaces the green tick disc, for a screen whose subject is better shown
+  /// than symbolised — the activation screen puts the analyst's portrait here.
+  /// [icon], [badgeColor] and [badgeSize] are then unused.
+  final Widget? badge;
 
   static const List<Offset> _confettiOffsets = [
     Offset(-96, -34),
@@ -115,22 +121,27 @@ class AnalystCelebration extends StatelessWidget {
                 illustration!,
                 const SizedBox(height: 14),
               ],
-              Container(
-                width: badgeSize,
-                height: badgeSize,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: badgeColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: badgeColor.withValues(alpha: 0.28),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+              badge ??
+                  Container(
+                    width: badgeSize,
+                    height: badgeSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: badgeColor,
+                      boxShadow: [
+                        BoxShadow(
+                          color: badgeColor.withValues(alpha: 0.28),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Icon(icon, size: badgeSize * 0.56, color: Colors.white),
-              ),
+                    child: Icon(
+                      icon,
+                      size: badgeSize * 0.56,
+                      color: Colors.white,
+                    ),
+                  ),
             ],
           ),
         ],
