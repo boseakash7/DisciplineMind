@@ -795,6 +795,11 @@ class _EditProcessModalState extends State<_EditProcessModal> {
     // An analyst process keeps its analysts: its type is left alone and the
     // linked subscriptions are sent back, since omitting them would make the
     // backend drop the analyst mapping.
+    //
+    // Switching off the analyst setup sends an empty list, which unlinks
+    // them. That is now required: the base setup type and the analyst
+    // selection are independent server side, so changing the type alone would
+    // leave the old analysts attached.
     final analystIds = _followsAnalyst
         ? [
             for (final analyst in widget.process.analystSubscriptions)

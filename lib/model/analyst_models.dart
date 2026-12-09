@@ -360,6 +360,7 @@ class AnalystSubscriptionReceipt {
     required this.analyst,
     required this.package,
     required this.message,
+    this.activeSubscriptionCount,
   });
 
   factory AnalystSubscriptionReceipt.fromJson(Map<String, dynamic> json) {
@@ -380,6 +381,7 @@ class AnalystSubscriptionReceipt {
           ? AnalystPackage.fromJson(Map<String, dynamic>.from(packageJson))
           : null,
       message: _asString(json['message']),
+      activeSubscriptionCount: _asIntOrNull(json['active_subscription_count']),
     );
   }
 
@@ -387,4 +389,9 @@ class AnalystSubscriptionReceipt {
   final Analyst? analyst;
   final AnalystPackage? package;
   final String message;
+
+  /// How many active subscriptions the user holds after this call — 1 or 2.
+  /// Authoritative, so it is preferred over counting a locally cached list.
+  /// Null when an older backend omits it.
+  final int? activeSubscriptionCount;
 }

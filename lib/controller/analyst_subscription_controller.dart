@@ -325,6 +325,15 @@ class AnalystSubscriptionController extends GetxController {
       if (receipt.analyst != null) selectedAnalyst.value = receipt.analyst;
       if (receipt.package != null) selectedPackage.value = receipt.package;
 
+      // The server's count is authoritative. If it disagrees with the local
+      // list the list is stale — usually because the initial load failed —
+      // and "Add Another Analyst" would otherwise offer a slot the backend
+      // will reject with "Maximum 2 active analyst subscriptions allowed".
+      final serverCount = receipt.activeSubscriptionCount;
+      if (serverCount != null && serverCount != activeSubscriptions.length) {
+        await loadActiveSubscriptions();
+      }
+
       // The platform fee is settled in the in-memory wallet; the backend
       // does not debit AI Tokens in this phase.
       _debitTokens(receipt.subscription.aiTokensRequired);

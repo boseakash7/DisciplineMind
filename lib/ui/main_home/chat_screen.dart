@@ -2738,20 +2738,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The alert text as a card with a rising-trend mark.
+  /// The alert text as a card with a trend mark.
+  ///
+  /// [accent] colours the mark and the panel for the hit being reported: the
+  /// default lavender for an entry hit, red for a stop loss, green for a
+  /// target. Entry, SL and target hits therefore read as one family.
   ///
   /// Formatting is left entirely to the backend: [_buildRichMessageContent]
   /// already renders <b>, <strong>, **bold**, <i>, <u> and <br>, so whatever
   /// the server marks up is what gets emphasised. No word is bolded here by
   /// pattern-matching the copy.
-  Widget _entryLevelHitCard(String rawText, bool isDark) {
+  Widget _hitAlertCard(
+    String rawText,
+    bool isDark, {
+    IconData icon = Icons.trending_up_rounded,
+    Color? accent,
+  }) {
+    final mark = accent ?? AppColors.primaryBlue;
+    // Flat panel, no border or shadow. The entry hit keeps the exact lavender
+    // it shipped with; a tinted hit derives a paler wash from its own accent
+    // so the badge still reads as a distinct disc on top of it.
+    final panel = accent == null
+        ? (isDark
+              ? AppColors.primary.withValues(alpha: 0.16)
+              : const Color(0xFFF4F2FE))
+        : accent.withValues(alpha: isDark ? 0.12 : 0.07);
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 18, 14),
       decoration: BoxDecoration(
-        // Flat lavender panel, no border or shadow.
-        color: isDark
-            ? AppColors.primary.withValues(alpha: 0.16)
-            : const Color(0xFFF4F2FE),
+        color: panel,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -2759,10 +2775,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // pinned to the first line and reading as misaligned.
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.trending_up_rounded,
-            size: 34,
-            color: AppColors.primaryBlue,
+          // Tinted disc behind the trend arrow, as on every hit card.
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: mark.withValues(alpha: isDark ? 0.26 : 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 24, color: mark),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -2777,22 +2799,79 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Unlocked-padlock line. No background: it sits directly on the bubble.
-  Widget _watchlistGuardBanner(bool isDark) {
+  /// The sentence on a watchlist hit card, broken over three lines exactly as
+  /// the design has it:
+  ///
+  ///     Stop Loss for
+  ///     SENSEX 73500 22 Oct CE
+  ///     is **HIT**.
+  ///
+  /// The contract sits on its own line so the instrument, strike, expiry and
+  /// option type stay together instead of wrapping wherever the width runs
+  /// out, and only "HIT." is emphasised.
+  ///
+  /// Composed here rather than taken from the server copy so the entry, stop
+  /// loss and target cards all name the contract in the same words. Falls back
+  /// to whatever the backend sent when the payload carries no symbol, or for a
+  /// hit that is none of the three.
+  String _hitCardText(AlertHitWithButtonMessage msg) {
+    final symbol = _formattedSymbolFor(msg);
+    if (symbol.isEmpty) return msg.text;
+
+    final String subject;
+    if (msg.isSlHit) {
+      subject = 'Stop Loss';
+    } else if (msg.isTargetHit) {
+      subject = 'Target';
+    } else if (msg.isGttHit) {
+      subject = 'Entry Level';
+    } else {
+      return msg.text;
+    }
+
+    return '$subject for<br>$symbol<br>is <b>HIT</b>.';
+  }
+
+  /// Mark and tint for a hit card: red falling trend for a stop loss, green
+  /// rising trend for a target, the default lavender rise for an entry hit.
+  ({IconData icon, Color? accent}) _hitCardMark(AlertHitWithButtonMessage msg) {
+    if (msg.isSlHit) {
+      return (
+        icon: Icons.trending_down_rounded,
+        accent: const Color(0xFFCC3B4D),
+      );
+    }
+    if (msg.isTargetHit) {
+      return (
+        icon: Icons.trending_up_rounded,
+        accent: const Color(0xFF208052),
+      );
+    }
+    return (icon: Icons.trending_up_rounded, accent: null);
+  }
+
+  /// Padlock line used by every watchlist / BM bubble, so the guard state is
+  /// stated the same way at each step of the flow. No background: it sits
+  /// directly on the bubble.
+  ///
+  /// [isActive] closes the padlock, for a step where the guard is back on.
+  Widget _watchlistGuardBanner(bool isDark, {bool isActive = false}) {
     final foreground = isDark ? Colors.white : const Color(0xFF1E1B4B);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const Icon(
-          Icons.lock_open_rounded,
+        Icon(
+          isActive ? Icons.lock_rounded : Icons.lock_open_rounded,
           size: 19,
           color: AppColors.primaryBlue,
         ),
         const SizedBox(width: 9),
         Expanded(
           child: Text(
-            'Mind Control Guard is De-Activated.',
+            isActive
+                ? 'Mind Control Guard is Activated.'
+                : 'Mind Control Guard is De-Activated.',
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
@@ -5070,7 +5149,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 16),
           ],
-          Text('Mind Control Guard is Deactivated', style: titleStyle),
+          // Watchlist / BM uses the same padlock line as the rest of its flow;
+          // every other user keeps the plain heading.
+          if (singleButton)
+            _watchlistGuardBanner(isDark)
+          else
+            Text('Mind Control Guard is Deactivated', style: titleStyle),
           const SizedBox(height: 12),
           // A watchlist / BM user gets one button: the single tap records the
           // deletion and opens the trading app. Everyone else keeps the two
@@ -5094,10 +5178,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             const SizedBox(height: 8),
           ],
           _tradePromptPrimaryButton(
-            label: 'Trade Deleted',
+            // Watchlist / BM states the outcome in the same voice as
+            // "ENTRY LEVEL IS HIT AT …". There is no price to name here.
+            label: singleButton ? 'TRADE DELETED' : 'Trade Deleted',
             icon: !_showButtons(msg)
                 ? Icons.check_circle_outline_rounded
-                : null,
+                : (singleButton ? Icons.delete_outline_rounded : null),
             isCompleted: !_showButtons(msg),
             enabled:
                 _showButtons(msg) &&
@@ -5113,6 +5199,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  /// The single level an edit moved, for the watchlist button label.
+  ///
+  /// Empty when the request changed more than one level, since no one price
+  /// describes it, and the label then just names what was trailed.
+  String _watchlistEditedLevel(
+    NewTradeOpportunityMessage msg, {
+    required bool isGttEdit,
+  }) {
+    // A GTT edit moves the trigger, which rides in on the entry field.
+    if (isGttEdit) return _formatTradeCardPrice(msg.entryRange.trim());
+    if (msg.slChanged && msg.tpChanged) return '';
+    if (msg.tpChanged) return _formatTradeCardPrice(msg.frr.trim());
+    // SL is the default subject of a trail request.
+    return _formatTradeCardPrice(msg.stopLoss.trim());
+  }
+
+  /// Target / SL hit button label.
+  ///
+  /// Watchlist / BM states the outcome and the price in the same voice as
+  /// "ENTRY LEVEL IS HIT AT …", so the whole flow reads alike. Every other
+  /// alert keeps the label the backend sent.
+  String _hitButtonLabel(AlertHitWithButtonMessage msg) {
+    if (!msg.isWatchlistFlow) return msg.buttonLabel;
+
+    final String outcome;
+    if (msg.isSlHit) {
+      outcome = 'STOP LOSS IS HIT';
+    } else if (msg.isTargetHit) {
+      outcome = 'TARGET IS HIT';
+    } else {
+      outcome = msg.buttonLabel.toUpperCase();
+    }
+
+    final price = _formatTradeCardPrice(msg.targetHitPrice.trim());
+    return price.isEmpty ? outcome : '$outcome AT $price';
   }
 
   /// The levels an edit request carries, for the case where the payload has
@@ -5208,9 +5331,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final step2Text = isGttEdit
         ? '2. Intimate me once you update the GTT'
         : '2. Intimate me once you Trail your $titlePrefix';
-    final btnLabel = isGttEdit ? 'GTT Updated' : '$titlePrefix Trailed';
     // Watchlist / BM: one button that confirms the edit and opens the app.
     final singleButton = msg.isWatchlistFlow;
+    // Watchlist / BM names what moved and the level it moved to, in the same
+    // uppercase voice as "ENTRY LEVEL IS HIT AT …" — but with "TO", since an
+    // edit moves a level to a new value where a hit happens at one.
+    // Everyone else keeps the sentence-case label.
+    final editedLevel = _watchlistEditedLevel(msg, isGttEdit: isGttEdit);
+    final watchlistLabel = isGttEdit
+        ? 'GTT UPDATED'
+        : '${titlePrefix.toUpperCase()} TRAILED';
+    final btnLabel = singleButton
+        ? (editedLevel.isEmpty
+              ? watchlistLabel
+              : '$watchlistLabel TO $editedLevel')
+        : (isGttEdit ? 'GTT Updated' : '$titlePrefix Trailed');
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -5233,7 +5368,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             _editedLevelsSummary(msg, isDark),
             const SizedBox(height: 16),
           ],
-          Text('Mind Control Guard is Deactivated', style: titleStyle),
+          // Watchlist / BM uses the same padlock line as the rest of its flow;
+          // every other user keeps the plain heading.
+          if (singleButton)
+            _watchlistGuardBanner(isDark)
+          else
+            Text('Mind Control Guard is Deactivated', style: titleStyle),
           const SizedBox(height: 12),
           // A watchlist / BM user gets one button: the levels are already in
           // the payload, so the single tap records the edit and opens the
@@ -5263,7 +5403,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             label: btnLabel,
             icon: !_showButtons(msg)
                 ? Icons.check_circle_outline_rounded
-                : null,
+                : (singleButton
+                      ? (isGttEdit
+                            ? Icons.edit_note_rounded
+                            : Icons.swap_vert_rounded)
+                      : null),
             isCompleted: !_showButtons(msg),
             enabled:
                 _showButtons(msg) &&
@@ -6897,13 +7041,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return _buildWatchlistEntryHit(context, msg, controller);
     }
 
+    // A watchlist SL or target hit is dressed like the entry hit above it —
+    // tinted alert card, padlock line, crosshair button — so the three hit
+    // steps of the flow look the same. Every other alert is untouched.
+    final isWatchlistHit = msg.isWatchlistFlow;
+    final mark = _hitCardMark(msg);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: isWatchlistHit
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
         children: [
-          _buildRichMessageContent(msg.text, isDark),
-          const SizedBox(height: 12),
+          if (isWatchlistHit) ...[
+            _hitAlertCard(
+              _hitCardText(msg),
+              isDark,
+              icon: mark.icon,
+              accent: mark.accent,
+            ),
+            const SizedBox(height: 12),
+            _watchlistGuardBanner(isDark),
+            const SizedBox(height: 14),
+          ] else ...[
+            _buildRichMessageContent(msg.text, isDark),
+            const SizedBox(height: 12),
+          ],
           if (msg.isGttHit) ...[
             _tradePromptPrimaryButton(
               label: 'Open Trading APP',
@@ -6916,9 +7080,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             const SizedBox(height: 10),
           ],
           _tradePromptPrimaryButton(
-            label: msg.buttonLabel,
+            label: _hitButtonLabel(msg),
             icon: !_showButtons(msg)
                 ? Icons.check_circle_outline_rounded
+                // Same crosshair the entry-hit button carries.
+                : isWatchlistHit
+                ? Icons.gps_fixed_rounded
                 : (msg.isSlHit
                       ? Icons.error_outline_rounded
                       : Icons.flag_outlined),
@@ -7027,7 +7194,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _entryLevelHitCard(msg.text, isDark),
+          _hitAlertCard(_hitCardText(msg), isDark),
           const SizedBox(height: 12),
           // Below the card for this message only; the watchlist trade message
           // still leads with it.

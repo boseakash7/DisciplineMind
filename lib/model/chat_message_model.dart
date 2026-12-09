@@ -560,20 +560,7 @@ class AlertHitWithButtonMessage extends ChatMessage {
   }
 }
 
-String _targetHitPriceFromPayload(
-  Map<String, dynamic> p, {
-  bool isSlHit = false,
-}) {
-  final hitPrice = p['hit_price'] ?? p['user_hit_price'];
-  if (hitPrice != null &&
-      hitPrice.toString().trim().isNotEmpty &&
-      hitPrice.toString().trim() != 'null') {
-    return hitPrice.toString().trim();
-  }
-
-  final keys = isSlHit
-      ? ['lower_price', 'stop_loss', 'price']
-      : ['upper_price', 'gtt_price', 'take_profit', 'price'];
+String? _firstNonEmpty(Map<String, dynamic> p, List<String> keys) {
   for (final key in keys) {
     final v = p[key];
     if (v != null &&
@@ -582,20 +569,48 @@ String _targetHitPriceFromPayload(
       return v.toString().trim();
     }
   }
+  return null;
+}
+
+String _targetHitPriceFromPayload(
+  Map<String, dynamic> p, {
+  bool isSlHit = false,
+  bool isGttHit = false,
+  bool isWatchlistFlow = false,
+}) {
+  // Watchlist / BM reports the level the user set, not the tick that crossed
+  // it: `gtt_price` for an entry hit, `lower_price` for a stop loss,
+  // `upper_price` for a target. The two differ — a GTT set at 400 can report
+  // `hit_price` 475.65 — and the watchlist screens name the configured
+  // level. Every other flow keeps the traded price below.
+  if (isWatchlistFlow) {
+    final levelKey = isGttHit
+        ? 'gtt_price'
+        : (isSlHit ? 'lower_price' : 'upper_price');
+    final level = _firstNonEmpty(p, [levelKey]);
+    if (level != null) return level;
+  }
+
+  final hitPrice = _firstNonEmpty(p, ['hit_price', 'user_hit_price']);
+  if (hitPrice != null) return hitPrice;
+
+  final level = _firstNonEmpty(
+    p,
+    isSlHit
+        ? const ['lower_price', 'stop_loss', 'price']
+        : const ['upper_price', 'gtt_price', 'take_profit', 'price'],
+  );
+  if (level != null) return level;
+
   final trade = p['trade'];
   if (trade is Map) {
-    final tp = Map<String, dynamic>.from(trade);
-    final tradeKeys = isSlHit
-        ? ['stop_loss', 'current_price', 'entry_price']
-        : ['take_profit', 'current_price', 'entry_price'];
-    for (final key in tradeKeys) {
-      final v = tp[key];
-      if (v != null &&
-          v.toString().trim().isNotEmpty &&
-          v.toString().trim() != 'null') {
-        return v.toString().trim();
-      }
-    }
+    final fromTrade = _firstNonEmpty(
+      Map<String, dynamic>.from(trade),
+      isSlHit
+          ? const ['stop_loss', 'current_price', 'entry_price']
+          : const ['take_profit', 'current_price', 'entry_price'],
+    );
+    if (fromTrade != null) return fromTrade;
   }
   return '';
 }
@@ -1000,8 +1015,21 @@ List<ChatMessage> chatMessagesFromJson(Map<String, dynamic> json) {
         isSlHit: isSlHit,
         isTargetHit: isTargetHit,
         status: status,
-        targetHitPrice: _targetHitPriceFromPayload(p, isSlHit: isSlHit),
-        formattedSymbol: (p['formatted_symbol'] ?? '').toString().trim(),
+        targetHitPrice: _targetHitPriceFromPayload(
+          p,
+          isSlHit: isSlHit,
+          isGttHit: isGttHit,
+          isWatchlistFlow: isWatchlistFlow,
+        ),
+        // A hit payload carries no `formatted_symbol` of its own — the
+        // readable contract ("SENSEX 84300 10 DEC CE") only ever sits inside
+        // the nested `trade`. Without this fallback every SL and target hit
+        // reports an empty symbol, since `tradeData` is built for GTT hits
+        // alone.
+        formattedSymbol:
+            (p['formatted_symbol'] ?? tradeMap?['formatted_symbol'] ?? '')
+                .toString()
+                .trim(),
         tradeData: tradeData,
         isWatchlistFlow: isWatchlistFlow,
         messageId: messageId,

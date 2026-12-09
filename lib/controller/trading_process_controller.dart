@@ -117,8 +117,9 @@ class TradingProcessController extends GetxController {
     required String processId,
     required String tradingSegment,
 
-    /// Omit to leave the process type as it is. Sending `zeno_ai_signals`
-    /// or `own_setup` for an analyst process clears its analysts.
+    /// Omit to leave the process type as it is. Only `zeno_ai_signals` and
+    /// `own_setup` are accepted; the analyst selection is independent of it
+    /// and is changed through [analystSubscriptionIds].
     String? tradingSetupType,
     required String instrument,
     required String tradingCapital,
@@ -131,10 +132,14 @@ class TradingProcessController extends GetxController {
     String termsAccepted = '1',
     String? userId,
 
-    /// Send only when switching the process to analyst subscriptions. One or
-    /// two active ids; the backend validates them and fills the analyst and
-    /// package ids itself.
-    List<int> analystSubscriptionIds = const [],
+    /// One or two active ids to link, an **empty list to unlink every
+    /// analyst**, or null to leave the current selection untouched. The
+    /// backend validates the ids and fills the analyst and package ids itself.
+    ///
+    /// The empty case matters: a base [tradingSetupType] change no longer
+    /// drops the analysts, so switching a process off the analyst setup has
+    /// to say so explicitly.
+    List<int>? analystSubscriptionIds,
   }) async {
     final effectiveUserId =
         userId ?? Common.userData.value?.payload?.id?.toString();
@@ -149,7 +154,9 @@ class TradingProcessController extends GetxController {
       final fields = {
         'user_id': effectiveUserId,
         'process_id': processId,
-        if (analystSubscriptionIds.isNotEmpty)
+        // An empty list sends an empty value on purpose — that is how the
+        // backend is told to unlink the analysts.
+        if (analystSubscriptionIds != null)
           'analyst_subscription_ids': analystSubscriptionIds.join(','),
         'trading_segment': tradingSegment.toLowerCase(),
         if (tradingSetupType != null) 'trading_setup_type': tradingSetupType,
@@ -211,6 +218,10 @@ class TradingProcessController extends GetxController {
       return false;
     }
     if (processId == null || processId.isEmpty) return false;
+    // This path only ever links analysts the user just subscribed to, so an
+    // empty list here means the subscription list failed to load rather than
+    // an intent to unlink. Sending it would wipe a working selection; use
+    // [editProcess] with an empty list to unlink deliberately.
     if (subscriptionIds.isEmpty) return false;
 
     try {

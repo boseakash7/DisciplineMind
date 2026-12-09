@@ -52,6 +52,22 @@ class SubscriptionActivatedView extends StatelessWidget {
 
   final VoidCallback onBack;
 
+  /// First name that is actually printable.
+  ///
+  /// `??` alone is not enough here: the analyst record can carry an empty
+  /// `name`, which is non-null and would render the hero line blank.
+  String get _displayName {
+    for (final candidate in [
+      analyst?.name,
+      subscription.analystName,
+      analystName,
+    ]) {
+      final name = candidate?.trim() ?? '';
+      if (name.isNotEmpty) return name;
+    }
+    return 'Your Analyst';
+  }
+
   /// SEBI credential line, since that is what the user is really buying.
   String get _credentialLine {
     final badge = analyst?.sebiBadge.trim() ?? '';
@@ -93,25 +109,14 @@ class SubscriptionActivatedView extends StatelessWidget {
       ),
       children: [
         AnalystCelebration(
-          badge: _AnalystHero(analyst: analyst, name: analystName),
+          badge: _AnalystHero(analyst: analyst, name: _displayName),
         ),
-        const Center(
-          child: Text(
-            'Subscription Activated!',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AnalystTheme.fontFamily,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: AnalystTheme.ink,
-              height: 1.2,
-              letterSpacing: -0.3,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _AnalystIdentity(name: analystName, credential: _credentialLine),
-        const SizedBox(height: 16),
+        // The event, stated once. The analyst below is the subject of the
+        // screen and carries the larger type.
+        const _ActivatedLine(),
+        const SizedBox(height: 8),
+        _AnalystIdentity(name: _displayName, credential: _credentialLine),
+        const SizedBox(height: 18),
         AnalystStatStrip(
           stats: [
             AnalystStat(
@@ -234,8 +239,41 @@ class _SuccessTick extends StatelessWidget {
   }
 }
 
-/// Name, credential and live status — the "who did I just subscribe to"
-/// answer, kept together so it reads as one block.
+/// The one statement that the subscription is now live.
+///
+/// Kept small and said once: the green tick on the portrait above already
+/// signals success, and repeating "active" next to "activated" was noise.
+class _ActivatedLine extends StatelessWidget {
+  const _ActivatedLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.check_circle_rounded, size: 16, color: AnalystTheme.success),
+        SizedBox(width: 6),
+        Text(
+          'Subscription Activated',
+          style: TextStyle(
+            fontFamily: AnalystTheme.fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AnalystTheme.successText,
+            letterSpacing: 0.1,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Name and credential — the "who did I just subscribe to" answer.
+///
+/// The name carries the largest type on the screen, since that is what the
+/// user came here to confirm. Full width so the centring actually applies:
+/// the scaffold's column is [CrossAxisAlignment.start], which would otherwise
+/// shrink-wrap this block against the left edge.
 class _AnalystIdentity extends StatelessWidget {
   const _AnalystIdentity({required this.name, required this.credential});
 
@@ -244,70 +282,41 @@ class _AnalystIdentity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          name,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: AnalystTheme.fontFamily,
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
-            color: AnalystTheme.ink,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 5),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.verified_rounded,
-              size: 14,
-              color: AnalystTheme.purple,
-            ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                credential,
-                textAlign: TextAlign.center,
-                style: AnalystTheme.caption.copyWith(fontSize: 12),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const _ActivePill(),
-      ],
-    );
-  }
-}
-
-class _ActivePill extends StatelessWidget {
-  const _ActivePill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: AnalystTheme.successSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AnalystTheme.successBorder),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(Icons.bolt_rounded, size: 14, color: AnalystTheme.success),
-          SizedBox(width: 4),
           Text(
-            'Subscription Active',
-            style: TextStyle(
+            name,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
               fontFamily: AnalystTheme.fontFamily,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AnalystTheme.successText,
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              color: AnalystTheme.ink,
+              height: 1.2,
+              letterSpacing: -0.3,
             ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.verified_rounded,
+                size: 14,
+                color: AnalystTheme.purple,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  credential,
+                  textAlign: TextAlign.center,
+                  style: AnalystTheme.caption.copyWith(fontSize: 12),
+                ),
+              ),
+            ],
           ),
         ],
       ),

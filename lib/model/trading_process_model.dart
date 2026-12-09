@@ -114,10 +114,15 @@ class TradingProcessData {
   /// of truth for analyst UI; the singular fields above mirror its first row.
   final List<ProcessAnalyst> analystSubscriptions;
 
+  /// Whether the process is driven by one or two subscribed analysts.
+  ///
+  /// Read from the linked subscriptions, never from [tradingSetupType]: that
+  /// field now only ever holds `zeno_ai_signals` or `own_setup`, and the
+  /// retired `analyst_subscription` value was migrated to `zeno_ai_signals`
+  /// server side. [analystSubscriptions] is the source of truth;
+  /// [analystSubscriptionId] is its legacy single-analyst mirror.
   bool get followsAnalyst =>
-      tradingSetupType == 'analyst_subscription' ||
-      analystSubscriptionId != null ||
-      analystSubscriptions.isNotEmpty;
+      analystSubscriptions.isNotEmpty || analystSubscriptionId != null;
 
   TradingProcessData({
     required this.id,

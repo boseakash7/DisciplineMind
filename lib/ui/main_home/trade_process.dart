@@ -3032,9 +3032,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         ? Get.find<ApiService>()
         : Get.put(ApiService());
 
-    // The backend derives analyst + package from the active subscriptions
-    // and sets trading_setup_type to `analyst_subscription` itself. One or
-    // two ids go over as a single comma-separated field.
+    // The backend derives analyst + package from the active subscriptions.
+    // One or two ids go over as a single comma-separated field.
     final analystSubscriptionIds = _analystSubscription.activeSubscriptionIds;
 
     final fields = <String, String>{
@@ -3042,12 +3041,13 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       if (analystSubscriptionIds.isNotEmpty)
         'analyst_subscription_ids': analystSubscriptionIds.join(','),
       'trading_segment': (tradingSegment ?? 'options').toLowerCase(),
-      // Left out when analysts are selected: the backend sets the type to
-      // `analyst_subscription` once it has validated the ids.
-      if (analystSubscriptionIds.isEmpty)
-        'trading_setup_type': _followsZenoSignals
-            ? 'zeno_ai_signals'
-            : 'own_setup',
+      // Always sent, including alongside analysts. The base type and the
+      // analyst selection are independent server side: the retired
+      // `analyst_subscription` type is gone, so leaving this out no longer
+      // lets the backend derive it from the linked subscriptions.
+      'trading_setup_type': _followsZenoSignals
+          ? 'zeno_ai_signals'
+          : 'own_setup',
       'instrument': instrument ?? 'NIFTY 50',
       'trading_capital': tradingCapital.toString(),
       'trades_per_day': (_effectiveTradesPerDay ?? 1).toString(),
