@@ -17,6 +17,18 @@ int? _asIntOrNull(Object? value) {
 
 String _asString(Object? value) => value?.toString().trim() ?? '';
 
+/// Tolerates `true`, `1`, `"1"` and `"true"`. [fallback] covers a backend
+/// that omits the field entirely.
+bool _asBool(Object? value, {required bool fallback}) {
+  if (value == null) return fallback;
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+
+  final text = value.toString().trim().toLowerCase();
+  if (text.isEmpty) return fallback;
+  return text == '1' || text == 'true' || text == 'yes';
+}
+
 String? _asStringOrNull(Object? value) {
   final text = value?.toString().trim();
   return text == null || text.isEmpty ? null : text;
@@ -279,6 +291,7 @@ class AnalystSubscription {
     required this.price,
     required this.currency,
     required this.aiTokensRequired,
+    this.isFollowing = true,
     this.startsAt,
     this.expiresAt,
     this.analystName,
@@ -298,10 +311,32 @@ class AnalystSubscription {
           ? 'INR'
           : _asString(json['currency']),
       aiTokensRequired: _asInt(json['ai_tokens_required']),
+      // Subscribing follows the analyst automatically, so a payload without
+      // the field means the user is following.
+      isFollowing: _asBool(json['is_following'], fallback: true),
       startsAt: _asDate(json['starts_at']),
       expiresAt: _asDate(json['expires_at']),
       analystName: _asStringOrNull(json['analyst_name']),
       packageName: _asStringOrNull(json['package_name']),
+    );
+  }
+
+  AnalystSubscription copyWith({bool? isFollowing}) {
+    return AnalystSubscription(
+      id: id,
+      userId: userId,
+      analystId: analystId,
+      analystPackageId: analystPackageId,
+      status: status,
+      subscriptionSource: subscriptionSource,
+      price: price,
+      currency: currency,
+      aiTokensRequired: aiTokensRequired,
+      isFollowing: isFollowing ?? this.isFollowing,
+      startsAt: startsAt,
+      expiresAt: expiresAt,
+      analystName: analystName,
+      packageName: packageName,
     );
   }
 
@@ -314,6 +349,11 @@ class AnalystSubscription {
   final int price;
   final String currency;
   final int aiTokensRequired;
+
+  /// Whether this analyst's signals are being delivered. Independent of
+  /// [status]: unfollowing stops delivery and leaves the subscription active.
+  final bool isFollowing;
+
   final DateTime? startsAt;
   final DateTime? expiresAt;
 
@@ -394,4 +434,34 @@ class AnalystSubscriptionReceipt {
   /// Authoritative, so it is preferred over counting a locally cached list.
   /// Null when an older backend omits it.
   final int? activeSubscriptionCount;
+}
+
+/// `POST /analyst/follow` and `POST /analyst/unfollow` — the follow state the
+/// analyst now has. The subscription is untouched either way.
+@immutable
+class AnalystFollowState {
+  const AnalystFollowState({
+    required this.userId,
+    required this.analystId,
+    required this.isFollowing,
+    required this.message,
+  });
+
+  factory AnalystFollowState.fromJson(Map<String, dynamic> json) {
+    return AnalystFollowState(
+      userId: _asInt(json['user_id']),
+      analystId: _asInt(json['analyst_id']),
+      isFollowing: _asBool(json['is_following'], fallback: false),
+      message: _asString(json['message']),
+    );
+  }
+
+  final int userId;
+  final int analystId;
+
+  /// The state after the call, and the only thing the button should trust.
+  final bool isFollowing;
+
+  /// Server copy, e.g. "Analyst unfollowed. …". May be empty.
+  final String message;
 }

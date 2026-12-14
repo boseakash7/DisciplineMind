@@ -13,6 +13,29 @@ static const String _phase5Url = _baseUrl;
   static String get v2TestBaseUrl => _v2TestUrl;
   static String get phase5BaseUrl => _phase5Url;
 
+  /// Website root for the public documents — privacy policy, terms, risk
+  /// disclosure — derived from whichever API host [_baseUrl] points at, so
+  /// switching environment up there switches these links with it and a
+  /// staging build never opens the live documents.
+  ///
+  /// The API host carries an `api` label the website does not:
+  /// `api.…` → `…`, `staging-api.…` → `staging.…`, `v2-api.…` → `v2.…`.
+  static String get siteBaseUrl {
+    final host = Uri.parse(_baseUrl).host;
+    final labels = host.split('.');
+    if (labels.length < 2) return 'https://$host';
+
+    // 'staging-api' -> 'staging', 'api' -> '', 'v2-api' -> 'v2'
+    final prefix = labels.first
+        .replaceAll(RegExp(r'-?\bapi\b-?'), '')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final domain = labels.skip(1).join('.');
+
+    return prefix.isEmpty
+        ? 'https://$domain'
+        : 'https://$prefix.$domain';
+  }
+
   static String? activeSetupType;
 
   static bool get isZenoAi {

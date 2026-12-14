@@ -13,13 +13,18 @@ class AnalystCard extends StatelessWidget {
     required this.analyst,
     required this.onTap,
     this.subscribed = false,
+    this.paused = false,
     this.disabled = false,
   });
 
   final Analyst analyst;
 
-  /// The user already follows this analyst, so the row is highlighted.
+  /// The user is subscribed to this analyst, so the row is highlighted.
   final bool subscribed;
+
+  /// Subscribed, but delivery is unfollowed — called out on the row so the
+  /// silence is never a mystery.
+  final bool paused;
 
   /// No slot is left for this analyst, so the row is greyed and inert.
   final bool disabled;
@@ -110,6 +115,13 @@ class AnalystCard extends StatelessWidget {
                                     label: 'Active',
                                     background: AnalystTheme.chipSurface,
                                     foreground: AnalystTheme.chipText,
+                                  ),
+                                if (subscribed && paused)
+                                  const _Chip(
+                                    label: 'Signals Paused',
+                                    icon: Icons.pause_circle_outline_rounded,
+                                    background: AnalystTheme.dangerSurface,
+                                    foreground: AnalystTheme.danger,
                                   ),
                               ],
                             ),

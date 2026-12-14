@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../controller/analyst_subscription_controller.dart';
 import '../../../controller/analyst_subscription_history_controller.dart';
 import '../../../controller/trading_process_controller.dart';
+import '../../../model/analyst_models.dart';
 import '../../../model/trading_process_model.dart';
 import '../../../services/analyst_service.dart';
 import '../../../services/dmt_user_levels_summary_service.dart';
@@ -14,6 +15,7 @@ import 'analyst_theme.dart';
 import 'widgets/analyst_state_views.dart';
 import 'widgets/subscription_history_card.dart';
 import 'widgets/subscriptions_header.dart';
+import 'widgets/unfollow_analyst_dialog.dart';
 
 /// "My Analyst Subscriptions" — the user's subscription history, opened from
 /// the More section.
@@ -85,6 +87,31 @@ class _AnalystSubscriptionsScreenState
       _controller.activeSubscriptionIds,
     );
     if (updated) AppToast.showToast('Your trading process now follows them');
+  }
+
+  /// Follows or unfollows the analyst behind [subscription]. Unfollowing is
+  /// confirmed first because it closes that analyst's pending trades; the
+  /// card itself stays, since the subscription is untouched either way.
+  Future<void> _toggleFollow(AnalystSubscription subscription) async {
+    final follow = !subscription.isFollowing;
+    final name =
+        _controller.analystFor(subscription)?.name ??
+        subscription.analystName ??
+        'this analyst';
+
+    if (!follow) {
+      final confirmed = await UnfollowAnalystDialog.show(
+        context,
+        analystName: name,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    final outcome = await _controller.setFollowing(
+      analystId: subscription.analystId,
+      follow: follow,
+    );
+    if (outcome.message.isNotEmpty) AppToast.showToast(outcome.message);
   }
 
   void _openAlerts() {
@@ -203,6 +230,10 @@ class _AnalystSubscriptionsScreenState
                         child: SubscriptionHistoryCard(
                           subscription: subscription,
                           analyst: _controller.analystFor(subscription),
+                          isFollowBusy: _controller.isFollowBusy(
+                            subscription.analystId,
+                          ),
+                          onToggleFollow: () => _toggleFollow(subscription),
                         ),
                       ),
                   SizedBox(height: _controller.subscriptions.isEmpty ? 16 : 4),

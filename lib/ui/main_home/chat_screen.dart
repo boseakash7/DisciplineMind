@@ -7120,10 +7120,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 return null;
               } else if (msg.buttonType == 'trade_executed' || msg.isSlHit) {
                 // Watchlist flow confirms target and SL hits straight from the
-                // payload price, with no "at what price" popup. Every
-                // non-watchlist alert still asks.
+                // payload price, with no "at what price" popup, and the same
+                // tap opens the trading app. Every non-watchlist alert still
+                // asks, and keeps its separate open-app step.
                 if (msg.isWatchlistFlow) {
-                  return _acknowledgeHitWithoutPopup(msg, controller);
+                  return _acknowledgeHitWithoutPopup(
+                    msg,
+                    controller,
+                    openTradingApp: true,
+                  );
                 }
                 _showTargetHitConfirmDialog(context, msg, controller);
                 return null;
@@ -7156,10 +7161,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Submits exactly the value the popup would have prefilled — [targetHitPrice]
   /// is already resolved per hit type — so the backend sees the same request
   /// either way.
+  ///
+  /// The watchlist flow shows one button for this step, so that single tap also
+  /// opens the trading app the user picked: the hit still has to be squared off
+  /// there. The confirmation is posted first so the request is not cut short
+  /// when the trading app takes the foreground.
   Future<void> _acknowledgeHitWithoutPopup(
     AlertHitWithButtonMessage msg,
-    ChatController controller,
-  ) async {
+    ChatController controller, {
+    bool openTradingApp = false,
+  }) async {
     final rawPrice = msg.targetHitPrice.trim();
     if (rawPrice.isEmpty) {
       // No price to submit, so fall back to asking rather than sending a
@@ -7167,10 +7178,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _showTargetHitConfirmDialog(context, msg, controller);
       return;
     }
-    await controller.acknowledgeTradeExecuted(
+    if (openTradingApp) _markTradingAppOpened(msg);
+    final confirmed = await controller.acknowledgeTradeExecuted(
       msg,
       hitPrice: _formatTradeCardPrice(rawPrice),
     );
+    if (!mounted || !openTradingApp || !confirmed) return;
+    await _openTradingApp(msg, controller);
   }
 
   /// Watchlist-flow GTT hit: one button, no popup.
@@ -7220,7 +7234,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// Submits the trade using exactly the values that would have prefilled the
-  /// parameters popup, without showing it.
+  /// parameters popup, without showing it, then opens the trading app.
+  ///
+  /// This step has a single button, so one tap does both halves of the job:
+  /// the entry hit is recorded and the user lands in the trading app they
+  /// selected, where the position still has to be managed. The submit is
+  /// posted first so the request is not cut short when the trading app takes
+  /// the foreground.
   Future<void> _submitWatchlistEntryHit(
     BuildContext context,
     AlertHitWithButtonMessage msg,
@@ -7234,6 +7254,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
 
+    _markTradingAppOpened(msg);
     final submitted = await controller.submitTradeExecuted(
       msg: trade,
       entryPrice: trade.entryRange,
@@ -7248,6 +7269,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (messageId.isNotEmpty) _actionTakenMessageIds.add(messageId);
       if (tradeId.isNotEmpty) _actionTakenTradeIds.add(tradeId);
     });
+    await _openTradingApp(msg, controller);
   }
 
   Widget _buildTradeExecuted(

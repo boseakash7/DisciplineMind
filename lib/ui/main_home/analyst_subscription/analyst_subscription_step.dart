@@ -12,6 +12,7 @@ import 'views/analyst_selection_view.dart';
 import 'views/subscription_activated_view.dart';
 import 'views/subscription_review_view.dart';
 import 'widgets/insufficient_tokens_dialog.dart';
+import 'widgets/unfollow_analyst_dialog.dart';
 
 /// "Choose Your Analyst" step of the trading process setup.
 ///
@@ -127,6 +128,27 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
     }
   }
 
+  /// Delivery toggle on the profile of an analyst the user already follows.
+  /// Unfollowing is confirmed first because it closes that analyst's pending
+  /// trades; the subscription is untouched either way.
+  Future<void> _onToggleFollow(Analyst analyst) async {
+    final follow = !_controller.isFollowing(analyst);
+
+    if (!follow) {
+      final confirmed = await UnfollowAnalystDialog.show(
+        context,
+        analystName: analyst.name,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    final outcome = await _controller.setFollowing(
+      analystId: analyst.id,
+      follow: follow,
+    );
+    if (outcome.message.isNotEmpty) AppToast.showToast(outcome.message);
+  }
+
   Future<void> _onRetryDetails() async {
     final analyst = _controller.selectedAnalyst.value;
     if (analyst != null) await _controller.loadDetails(analyst.id);
@@ -170,6 +192,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           step: _step,
           analysts: _controller.analysts,
           subscribedAnalystIds: _controller.subscribedAnalystIds,
+          pausedAnalystIds: _controller.pausedAnalystIds,
           subscriptionLimit: _controller.subscriptionLimit,
           isLoading: _controller.isLoadingAnalysts.value,
           errorMessage: _controller.analystsError.value,
@@ -190,6 +213,9 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           isLoading: _controller.isLoadingDetails.value,
           errorMessage: _controller.detailsError.value,
           alreadySubscribed: _controller.isSubscribedTo(analyst),
+          isFollowing: _controller.isFollowing(analyst),
+          isFollowBusy: _controller.isFollowBusy(analyst.id),
+          onToggleFollow: () => _onToggleFollow(analyst),
           onRetry: _onRetryDetails,
           onSelectPackage: _controller.selectPackage,
           onSubscribe: _onProfileSubscribe,

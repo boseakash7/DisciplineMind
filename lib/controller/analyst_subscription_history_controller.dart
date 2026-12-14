@@ -2,13 +2,15 @@ import 'package:get/get.dart';
 
 import '../model/analyst_models.dart';
 import '../services/analyst_service.dart';
+import 'analyst_follow_actions.dart';
 import 'analyst_subscription_controller.dart';
 
 /// Loads the user's analyst subscription history for the More section.
 ///
 /// The history rows carry only the analyst's name, so the analyst list is
 /// fetched alongside them to recover each portrait and SEBI badge.
-class AnalystSubscriptionHistoryController extends GetxController {
+class AnalystSubscriptionHistoryController extends GetxController
+    with AnalystFollowActions {
   AnalystSubscriptionHistoryController({
     required this.userId,
     AnalystService? service,
@@ -24,9 +26,28 @@ class AnalystSubscriptionHistoryController extends GetxController {
   final _analystsById = <int, Analyst>{}.obs;
 
   @override
+  AnalystService get followService => _service;
+
+  @override
+  int? get followUserId => int.tryParse(userId.trim());
+
+  @override
   void onInit() {
     super.onInit();
     load();
+  }
+
+  /// Mirrors the confirmed follow state onto every row for that analyst —
+  /// the history can hold a `replaced` row for the same analyst, and the
+  /// flag belongs to the analyst, not to one subscription.
+  @override
+  void onFollowStateChanged(int analystId, bool isFollowing) {
+    for (var i = 0; i < subscriptions.length; i++) {
+      final item = subscriptions[i];
+      if (item.analystId == analystId && item.isFollowing != isFollowing) {
+        subscriptions[i] = item.copyWith(isFollowing: isFollowing);
+      }
+    }
   }
 
   /// Analyst behind a history row, when the directory knows them.

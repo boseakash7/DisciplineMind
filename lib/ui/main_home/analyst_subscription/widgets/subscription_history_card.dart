@@ -3,14 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../../model/analyst_models.dart';
 import '../analyst_theme.dart';
 import 'analyst_avatar.dart';
+import 'analyst_follow_button.dart';
 
-/// One subscription in the history: the analyst, how long it runs and
-/// whether it is still the active one.
+/// One subscription in the history: the analyst, how long it runs, whether
+/// it is still the active one and — while it is — whether this analyst's
+/// signals are being delivered.
 class SubscriptionHistoryCard extends StatelessWidget {
   const SubscriptionHistoryCard({
     super.key,
     required this.subscription,
     this.analyst,
+    this.onToggleFollow,
+    this.isFollowBusy = false,
   });
 
   final AnalystSubscription subscription;
@@ -19,12 +23,21 @@ class SubscriptionHistoryCard extends StatelessWidget {
   /// SEBI badge the history payload does not carry.
   final Analyst? analyst;
 
+  /// Follows or unfollows this analyst. Null hides the control, which is
+  /// what an expired or replaced row gets: the backend only accepts follow
+  /// changes while the subscription is active.
+  final VoidCallback? onToggleFollow;
+
+  final bool isFollowBusy;
+
   String get _name =>
       analyst?.name ?? subscription.analystName ?? 'Your analyst';
 
   @override
   Widget build(BuildContext context) {
     final active = subscription.isActive;
+    final following = subscription.isFollowing;
+    final showFollowControl = active && onToggleFollow != null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -35,41 +48,75 @@ class SubscriptionHistoryCard extends StatelessWidget {
           color: active ? AnalystTheme.halo : AnalystTheme.border,
         ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         children: [
-          AnalystAvatar(name: _name, imageUrl: analyst?.profileImage, size: 56),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnalystAvatar(
+                name: _name,
+                imageUrl: analyst?.profileImage,
+                size: 56,
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AnalystTheme.screenTitle.copyWith(fontSize: 16),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AnalystTheme.caption.copyWith(fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Valid Till: ${subscription.validTillLabel}',
+                      style: AnalystTheme.label.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _StatusPill(active: active),
+            ],
+          ),
+          if (showFollowControl) ...[
+            if (!following) ...[
+              const SizedBox(height: 12),
+              const AnalystPausedNotice(),
+            ],
+            const SizedBox(height: 12),
+            Divider(height: 1, color: AnalystTheme.halo),
+            const SizedBox(height: 11),
+            Row(
               children: [
-                Text(
-                  _name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AnalystTheme.screenTitle.copyWith(fontSize: 16),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AnalystTheme.caption.copyWith(fontSize: 12.5),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Valid Till: ${subscription.validTillLabel}',
-                  style: AnalystTheme.label.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AnalystFollowChip(isFollowing: following),
                   ),
+                ),
+                const SizedBox(width: 10),
+                AnalystFollowButton(
+                  isFollowing: following,
+                  isBusy: isFollowBusy,
+                  onTap: onToggleFollow,
+                  compact: true,
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          _StatusPill(active: active),
+          ],
         ],
       ),
     );

@@ -74,8 +74,18 @@ class ApiUrl {
   /// package_id). No payment or token debit happens server side yet.
   static const String analystSubscribe = "analyst/subscribe";
 
-  /// Subscription history, newest first (GET, JSON: ?user_id=).
+  /// Subscription history, newest first (GET, JSON: ?user_id=). Each row
+  /// carries `is_following`, the source of truth for the Follow button.
   static const String analystSubscriptions = "analyst/subscriptions";
+
+  /// Resumes trade delivery for an analyst the user still subscribes to
+  /// (POST JSON: user_id, analyst_id). Only signals sent after the call
+  /// arrive; the ones missed while unfollowed are not replayed.
+  static const String analystFollow = "analyst/follow";
+
+  /// Stops this analyst's pending flow and future signals (POST JSON:
+  /// user_id, analyst_id). The subscription itself stays active.
+  static const String analystUnfollow = "analyst/unfollow";
 
   static const String getMessagesByUser = "messages/get-by-user";
   static const String gttAlertCreate = "gtt/alert/create";

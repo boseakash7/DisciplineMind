@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../model/analyst_models.dart';
 import '../services/analyst_service.dart';
+import 'analyst_follow_actions.dart';
 import 'credits_controller.dart';
 
 /// Screens of the analyst step, in the order the user walks through them.
@@ -27,7 +28,8 @@ enum AnalystSubscriptionStage {
 /// nothing is cached on the device. The Zeno AI platform fee is settled in
 /// AI Tokens, which are the coins of the live wallet — top-ups run through
 /// the Buy AI Credits checkout, so nothing is simulated here.
-class AnalystSubscriptionController extends GetxController {
+class AnalystSubscriptionController extends GetxController
+    with AnalystFollowActions {
   AnalystSubscriptionController({
     required this.userId,
     AnalystService? service,
@@ -88,11 +90,34 @@ class AnalystSubscriptionController extends GetxController {
   int? get _numericUserId => int.tryParse(userId.trim());
 
   @override
+  AnalystService get followService => _service;
+
+  @override
+  int? get followUserId => _numericUserId;
+
+  @override
   void onInit() {
     super.onInit();
     _seedTokenBalance();
     loadAnalysts();
     loadActiveSubscriptions();
+  }
+
+  /// Mirrors the confirmed follow state onto the active list and onto the
+  /// receipt the success screen is showing.
+  @override
+  void onFollowStateChanged(int analystId, bool isFollowing) {
+    for (var i = 0; i < activeSubscriptions.length; i++) {
+      final item = activeSubscriptions[i];
+      if (item.analystId == analystId && item.isFollowing != isFollowing) {
+        activeSubscriptions[i] = item.copyWith(isFollowing: isFollowing);
+      }
+    }
+
+    final activated = justActivated.value;
+    if (activated != null && activated.analystId == analystId) {
+      justActivated.value = activated.copyWith(isFollowing: isFollowing);
+    }
   }
 
   // --------------------------------------------------------------- selectors
@@ -127,8 +152,20 @@ class AnalystSubscriptionController extends GetxController {
   bool isSubscribedTo(Analyst analyst) =>
       _subscriptionForAnalyst(analyst.id) != null;
 
+  /// Whether this analyst's signals are being delivered. Only meaningful for
+  /// an analyst the user is subscribed to; true for the rest, so a
+  /// not-yet-subscribed analyst is never shown as paused.
+  bool isFollowing(Analyst analyst) =>
+      _subscriptionForAnalyst(analyst.id)?.isFollowing ?? true;
+
   Set<int> get subscribedAnalystIds => {
     for (final item in activeSubscriptions) item.analystId,
+  };
+
+  /// Subscribed analysts whose delivery the user has unfollowed.
+  Set<int> get pausedAnalystIds => {
+    for (final item in activeSubscriptions)
+      if (!item.isFollowing) item.analystId,
   };
 
   /// Sub-step shown in the header: 0 on the directory, 1-3 inside the

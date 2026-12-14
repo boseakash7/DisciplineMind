@@ -94,6 +94,55 @@ class AnalystService {
     });
   }
 
+  /// `POST /analyst/follow` — resumes delivery for an analyst the user is
+  /// still subscribed to. Only signals sent after this arrive; the ones
+  /// missed while unfollowed are gone.
+  Future<ApiResult<AnalystFollowState>> follow({
+    required int userId,
+    required int analystId,
+  }) {
+    return _setFollowing(
+      url: ApiUrl.analystFollow,
+      context: 'analyst/follow',
+      userId: userId,
+      analystId: analystId,
+    );
+  }
+
+  /// `POST /analyst/unfollow` — stops this analyst's pending flow and future
+  /// signals. The subscription stays active, so the card stays on screen.
+  Future<ApiResult<AnalystFollowState>> unfollow({
+    required int userId,
+    required int analystId,
+  }) {
+    return _setFollowing(
+      url: ApiUrl.analystUnfollow,
+      context: 'analyst/unfollow',
+      userId: userId,
+      analystId: analystId,
+    );
+  }
+
+  /// Both follow endpoints take the same body and answer with the same
+  /// payload, so they only differ by URL.
+  Future<ApiResult<AnalystFollowState>> _setFollowing({
+    required String url,
+    required String context,
+    required int userId,
+    required int analystId,
+  }) async {
+    final response = await _api.postJson(url, {
+      'user_id': userId,
+      'analyst_id': analystId,
+    });
+    return _map(response, context, (payload) {
+      if (payload is! Map) {
+        throw const FormatException('Missing follow payload');
+      }
+      return AnalystFollowState.fromJson(Map<String, dynamic>.from(payload));
+    });
+  }
+
   /// `GET /analyst/subscriptions` — history, newest first.
   Future<ApiResult<List<AnalystSubscription>>> fetchSubscriptions(
     int userId,

@@ -6,6 +6,7 @@ import '../analyst_step_scaffold.dart';
 import '../analyst_theme.dart';
 import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_avatar.dart';
+import '../widgets/analyst_follow_button.dart';
 import '../widgets/analyst_icons.dart';
 import '../widgets/analyst_package_card.dart';
 import '../widgets/analyst_price_block.dart';
@@ -27,6 +28,9 @@ class AnalystProfileView extends StatelessWidget {
     required this.onSelectPackage,
     required this.onSubscribe,
     required this.onBack,
+    this.isFollowing = true,
+    this.isFollowBusy = false,
+    this.onToggleFollow,
   });
 
   final SetupFlowStep? step;
@@ -40,6 +44,14 @@ class AnalystProfileView extends StatelessWidget {
   final ValueChanged<AnalystPackage> onSelectPackage;
   final VoidCallback onSubscribe;
   final VoidCallback onBack;
+
+  /// Whether this analyst's signals are being delivered. Only read while
+  /// [alreadySubscribed] — delivery starts with the subscription.
+  final bool isFollowing;
+  final bool isFollowBusy;
+
+  /// Follows or unfollows this analyst. Null hides the delivery panel.
+  final VoidCallback? onToggleFollow;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +118,17 @@ class AnalystProfileView extends StatelessWidget {
             ),
           ],
         ),
+        // Once the subscription is settled, delivery is the only thing left
+        // to decide — so it sits above the profile copy rather than buried
+        // under the fee the user has already paid.
+        if (alreadySubscribed && onToggleFollow != null) ...[
+          const SizedBox(height: 18),
+          AnalystFollowPanel(
+            isFollowing: isFollowing,
+            isBusy: isFollowBusy,
+            onToggleFollow: onToggleFollow,
+          ),
+        ],
         const SizedBox(height: 20),
         if (isLoading)
           const AnalystLoadingView(message: 'Loading analyst profile…')
@@ -144,7 +167,7 @@ class AnalystProfileView extends StatelessWidget {
                 size: 20,
                 color: AnalystTheme.purple,
               ),
-              label: 'SEBI Registration',
+              label: 'SEBI Registration Number',
               value: analyst.sebiRegistrationNo,
             ),
           ..._packageSection(),

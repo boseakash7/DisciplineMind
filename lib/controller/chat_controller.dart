@@ -2274,27 +2274,30 @@ class ChatController extends GetxController {
   }
 
   /// POST `trade/executed` after user confirms target hit (optional [hitPrice]).
-  Future<void> acknowledgeTradeExecuted(
+  /// Returns `true` only when the backend accepted the confirmation, so a
+  /// caller that has follow-up work (the watchlist flow opens the trading app)
+  /// can tell a real confirmation from a rejected one.
+  Future<bool> acknowledgeTradeExecuted(
     AlertHitWithButtonMessage msg, {
     String? hitPrice,
   }) async {
     final userId = Common.userData.value?.payload?.id?.toString();
     if (userId == null || userId.isEmpty) {
       AppToast.showToast('Please sign in to confirm');
-      return;
+      return false;
     }
     if (msg.tradeId.isEmpty) {
       AppToast.showToast('Missing trade id');
-      return;
+      return false;
     }
     final trimmedPrice = (hitPrice ?? '').trim();
     if (trimmedPrice.isEmpty) {
       AppToast.showToast('Please enter hit price');
-      return;
+      return false;
     }
     if (double.tryParse(trimmedPrice) == null) {
       AppToast.showToast('Please enter a valid price');
-      return;
+      return false;
     }
     try {
       final api = Get.isRegistered<ApiService>()
@@ -2311,17 +2314,25 @@ class ChatController extends GetxController {
         markActionTaken(tradeId: msg.tradeId, messageId: msg.messageId);
         AppToast.showToast('Trade execution confirmed');
         await loadMessages(refresh: true);
-      } else {
-        AppToast.showToast(
-          response.errorMessage ?? 'Could not confirm trade execution',
-        );
+        return true;
       }
+      AppToast.showToast(
+        response.errorMessage ?? 'Could not confirm trade execution',
+      );
     } catch (e, stack) {
       debugPrint('[ChatController] acknowledgeTradeExecuted error: $e\n$stack');
       AppToast.showToast('Something went wrong. Please try again.');
     }
+    return false;
   }
 
+  /// Last-resort launch path for a broker package.
+  ///
+  /// `url_launcher` hands the URI to `Intent(ACTION_VIEW, uri)` without running
+  /// it through `Intent.parseUri`, so neither `intent://` nor `android-app://`
+  /// resolves to anything and both throw `ActivityNotFoundException`. Kept only
+  /// as a fallback behind the native launcher, which asks the package manager
+  /// for the app's real launch intent.
   Future<bool> _launchTradingPackageWithUrlLauncher(String packageName) async {
     final candidateUris = <Uri>[
       // Android intent URI that targets package directly.
@@ -2341,6 +2352,12 @@ class ChatController extends GetxController {
     return false;
   }
 
+  /// Opens one broker package: native launch intent first, URI scheme after.
+  Future<bool> _launchTradingPackage(String packageName) async {
+    if (await _blockService.launchApp(packageName)) return true;
+    return _launchTradingPackageWithUrlLauncher(packageName);
+  }
+
   /// Unblock trading apps and open the first selected broker app (Android).
   Future<void> openTradingApp() async {
     try {
@@ -2356,7 +2373,7 @@ class ChatController extends GetxController {
         for (final package in selectedPackages) {
           final aliases = tradingAppLaunchAliases[package] ?? [package];
           for (final candidate in aliases) {
-            final ok = await _launchTradingPackageWithUrlLauncher(candidate);
+            final ok = await _launchTradingPackage(candidate);
             if (ok) {
               launched = true;
               break;
@@ -2366,10 +2383,14 @@ class ChatController extends GetxController {
             break;
           }
         }
-        if (!launched) {
+        // The guard is down either way, so always say so. Only warn about the
+        // broker app when there was one to open and it genuinely did not open —
+        // an empty selection means the user never picked an app, which is a
+        // different problem from the app being missing.
+        AppToast.showToast('Mind Control Guard is Deactivated');
+        if (!launched && selectedPackages.isNotEmpty) {
           AppToast.showToast('Selected trading app is not installed/enabled');
         }
-        AppToast.showToast('Mind Control Guard is Deactivated');
       } else if (Platform.isIOS) {
         final limiter = AppLimiter();
         await limiter.blockAndUnblockIOSApp();

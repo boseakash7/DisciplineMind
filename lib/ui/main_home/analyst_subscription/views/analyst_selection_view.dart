@@ -18,6 +18,7 @@ class AnalystSelectionView extends StatelessWidget {
     required this.analysts,
     required this.subscribedAnalystIds,
     required this.subscriptionLimit,
+    this.pausedAnalystIds = const <int>{},
     required this.isLoading,
     required this.errorMessage,
     required this.onRetry,
@@ -28,6 +29,10 @@ class AnalystSelectionView extends StatelessWidget {
   final SetupFlowStep? step;
   final List<Analyst> analysts;
   final Set<int> subscribedAnalystIds;
+
+  /// Subscribed analysts the user has unfollowed, so their rows say that
+  /// nothing is being delivered.
+  final Set<int> pausedAnalystIds;
 
   /// Analysts this journey may end with — 1 while the trading process is
   /// being set up, the full limit from My Analyst Subscriptions.
@@ -80,6 +85,7 @@ class AnalystSelectionView extends StatelessWidget {
               child: AnalystCard(
                 analyst: analysts[i],
                 subscribed: subscribedAnalystIds.contains(analysts[i].id),
+                paused: pausedAnalystIds.contains(analysts[i].id),
                 disabled:
                     slotsFull && !subscribedAnalystIds.contains(analysts[i].id),
                 onTap: () => onOpenAnalyst(analysts[i]),
