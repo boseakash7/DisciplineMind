@@ -6,24 +6,32 @@ import 'package:flutter/material.dart';
 /// bar by a fraction of the parent step.
 @immutable
 class SetupFlowStep {
-  const SetupFlowStep(this.index, {this.subStep = 0, this.subStepCount = 0});
+  const SetupFlowStep(
+    this.index, {
+    this.subStep = 0,
+    this.subStepCount = 0,
+    this.total = totalSteps,
+  });
 
-  /// Steps shown to the user across the whole setup flow.
+  /// Steps the full setup flow can show. The flow may hide some of them, so
+  /// the count the user actually sees comes in through [total].
   static const int totalSteps = 8;
 
   final int index;
   final int subStep;
   final int subStepCount;
 
-  String get label => subStep == 0
-      ? 'Step $index of $totalSteps'
-      : 'Step $index.$subStep of $totalSteps';
+  /// Steps actually shown to the user, hidden ones excluded.
+  final int total;
+
+  String get label =>
+      subStep == 0 ? 'Step $index of $total' : 'Step $index.$subStep of $total';
 
   double get progress {
     final fraction = subStep == 0 || subStepCount == 0
         ? 0.0
         : subStep / (subStepCount + 1);
-    return ((index + fraction) / totalSteps).clamp(0.0, 1.0);
+    return ((index + fraction) / total).clamp(0.0, 1.0);
   }
 }
 

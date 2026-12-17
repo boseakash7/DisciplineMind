@@ -13,6 +13,7 @@ import 'package:discipline_mind/services/trading_apps_service.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/services/app_url_launcher.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscription_step.dart';
+import 'package:discipline_mind/ui/main_home/widgets/process_completed_screen.dart';
 import 'package:discipline_mind/ui/main_home/widgets/setup_step_header.dart';
 import 'package:discipline_mind/ui/widgets/app_toast.dart';
 import 'package:discipline_mind/ui/widgets/broker_catalog.dart';
@@ -22,7 +23,7 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
 // ============================================================================
-// TYPE SCALE — single source of truth for text sizes across this flow.
+// TYPE SCALE â€” single source of truth for text sizes across this flow.
 // ============================================================================
 class _Type {
   static const double micro = 10;
@@ -133,6 +134,39 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   static const int _usagePermissionPage = 8;
   static const int _successPage = 9;
 
+  /// Confirmation shown after `process/setup` has run. It sits outside the
+  /// numbered steps: no header, no back, and the only way out is "Got It".
+  static const int _completedPage = 10;
+
+  // ============================================================
+  // HIDDEN STEPS
+  //
+  // Step 5 (trading capital) is hidden for now. The process API still
+  // requires a capital, so [_hiddenTradingCapital] is sent instead of an
+  // amount the user typed. Set [_hideCapitalStep] back to false to bring
+  // the step â€” and its input â€” back exactly as it was.
+  //
+  // On the Zeno AI signals path the step holds nothing but the capital, so
+  // the page is skipped entirely and the remaining steps renumber (7 in
+  // total). On the own-setup path the same page also carries trades per day
+  // and market entry time, so it stays as a rules-only step.
+  // ============================================================
+
+  static const bool _hideCapitalStep = true;
+  static const int _hiddenTradingCapital = 2000;
+
+  /// True while the capital page carries nothing left to show.
+  bool get _skipCapitalPage => _hideCapitalStep && _followsZenoSignals;
+
+  /// Steps the user actually sees, hidden ones excluded.
+  int get _visibleStepCount => _skipCapitalPage
+      ? SetupFlowStep.totalSteps - 1
+      : SetupFlowStep.totalSteps;
+
+  /// Page index to the step number shown in the header.
+  int _displayStep(int page) =>
+      _skipCapitalPage && page > _capitalPage ? page - 1 : page;
+
   // ============================================================
   // STATE
   // ============================================================
@@ -150,7 +184,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   // The existing process API requires a trade limit and market entry time.
   int? get _effectiveTradesPerDay => _followsZenoSignals ? 1 : tradesPerDay;
 
-  int tradingCapital = 0;
+  int tradingCapital = _hideCapitalStep ? _hiddenTradingCapital : 0;
   int? tradesPerDay;
   TimeOfDay? marketEntryTimeOfDay = const TimeOfDay(hour: 9, minute: 15);
 
@@ -175,10 +209,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   String? get capitalErrorText {
     if (tradingCapital <= 0) return 'Enter your trading capital';
     if (tradingCapital < minCapital) {
-      return 'Minimum capital is ₹${_formatIndianNumber(minCapital)}';
+      return 'Minimum capital is â‚¹${_formatIndianNumber(minCapital)}';
     }
     if (tradingCapital > maxCapital) {
-      return 'Maximum capital is ₹${_formatIndianNumber(maxCapital)}';
+      return 'Maximum capital is â‚¹${_formatIndianNumber(maxCapital)}';
     }
     return null;
   }
@@ -315,7 +349,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       _awaitingPermissionResult = true;
     });
     // This opens the system Settings screen. We do NOT check the result
-    // here — the app will be paused while the user is in Settings, and
+    // here â€” the app will be paused while the user is in Settings, and
     // didChangeAppLifecycleState(resumed) will pick up the result as soon
     // as they come back. Checking here on a fixed timer used to race with
     // that callback and could fire navigation twice.
@@ -339,6 +373,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   void nextPage() {
     if (!mounted) return;
+    // Also covers the completion page, which only [_showProcessCompleted]
+    // may move to and which nothing may move on from.
     if (currentPage >= _successPage) return;
 
     if (currentPage == _capitalPage && !_capitalStepValid) {
@@ -352,6 +388,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     }
 
     var next = currentPage + 1;
+
+    if (next == _capitalPage && _skipCapitalPage) next = _brokerPage;
 
     if (Platform.isAndroid) {
       if (next == _overlayPermissionPage && _hasOverlay) {
@@ -379,6 +417,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   void previousPage() {
     if (!mounted) return;
 
+    // The process is already saved by the time the completion page shows,
+    // so there is nothing behind it to step back into.
+    if (currentPage == _completedPage) return;
+
     // The analyst step runs its own sub-flow; let it unwind first.
     if (currentPage == _analystPage && _analystSubscription.stepBack()) {
       return;
@@ -394,6 +436,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
             previous == _usagePermissionPage)) {
       previous = _brokerPage;
     }
+
+    if (previous == _capitalPage && _skipCapitalPage) previous = _analystPage;
 
     // Re-entering the analyst step always lands on the directory.
     if (previous == _analystPage) {
@@ -413,6 +457,30 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     }
   }
 
+  /// Hands the flow over to the completion page once the process is saved.
+  void _showProcessCompleted() {
+    if (!mounted) return;
+
+    setState(() => currentPage = _completedPage);
+
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        _completedPage,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  /// Leaves the flow for the home screen.
+  ///
+  /// `true` tells the caller the process was created, which is what makes
+  /// home refetch it and reload the chat.
+  void _goHome() {
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
   // ============================================================
   // BUILD
   // ============================================================
@@ -425,12 +493,19 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     // while inside this multi-step flow, it steps back one page instead
     // of popping the entire screen. This is what was causing the flow to
     // suddenly exit ("automatic back") right after returning from the
-    // Settings permission screen — the OS back navigation was reaching
+    // Settings permission screen â€” the OS back navigation was reaching
     // this route with nothing to stop it.
     return PopScope(
       canPop: currentPage <= floor,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        // Back on the completion page means the same thing as "Got It":
+        // the process is saved, so leave for home rather than re-entering
+        // the steps behind it.
+        if (currentPage == _completedPage) {
+          _goHome();
+          return;
+        }
         previousPage();
       },
       child: Scaffold(
@@ -445,11 +520,12 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
               _step2Screen(),
               _setupSelectionScreen(),
               _analystScreen(),
-              _followsZenoSignals ? _zenoCapitalScreen() : _step3Screen(),
+              _capitalSlotScreen(),
               _step4Screen(),
               _permissionStep1Screen(),
               _permissionStep2Screen(),
               _successScreen(),
+              ProcessCompletedScreen(onGotIt: _goHome),
             ],
           ),
         ),
@@ -576,7 +652,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                 ),
                 SizedBox(height: 3),
                 Text(
-                  'Discipline  •  Patience  •  Consistency',
+                  'Discipline  â€¢  Patience  â€¢  Consistency',
                   style: TextStyle(fontSize: _Type.caption, color: grey),
                 ),
               ],
@@ -701,7 +777,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   }
 
   // ============================================================
-  // STEP 3 — TRADING CAPITAL & RULES
+  // STEP 3 â€” TRADING CAPITAL & RULES
   // ============================================================
 
   static const Color _referencePurple = Color(0xFF5124FF);
@@ -1092,16 +1168,24 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   }
 
   // ============================================================
-  // STEP 4 — ANALYST SUBSCRIPTION
+  // STEP 4 â€” ANALYST SUBSCRIPTION
   // ============================================================
 
   Widget _analystScreen() {
     return AnalystSubscriptionStep(
       controller: _analystSubscription,
       stepIndex: _analystPage,
+      stepTotal: _visibleStepCount,
       onBack: previousPage,
       onCompleted: nextPage,
     );
+  }
+
+  /// The page sitting in the capital slot. While the capital step is hidden
+  /// the Zeno path skips straight past it, so the slot renders nothing.
+  Widget _capitalSlotScreen() {
+    if (_skipCapitalPage) return const SizedBox.shrink();
+    return _followsZenoSignals ? _zenoCapitalScreen() : _step3Screen();
   }
 
   Widget _zenoCapitalScreen() {
@@ -1291,24 +1375,28 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   Widget _step3Screen() {
     return _normalStep(
       step: _capitalPage,
-      title: 'Trading Capital & Rules',
-      subtitle: 'Set your capital and trading discipline',
+      title: _hideCapitalStep ? 'Trading Rules' : 'Trading Capital & Rules',
+      subtitle: _hideCapitalStep
+          ? 'Set your trading discipline'
+          : 'Set your capital and trading discipline',
       onNext: () {
-        if (tradingCapital <= 0) {
-          AppToast.showToast('Please enter your trading capital');
-          return;
-        }
-        if (tradingCapital < minCapital) {
-          AppToast.showToast(
-            'Minimum capital is ₹${_formatIndianNumber(minCapital)}',
-          );
-          return;
-        }
-        if (tradingCapital > maxCapital) {
-          AppToast.showToast(
-            'Maximum capital is ₹${_formatIndianNumber(maxCapital)}',
-          );
-          return;
+        if (!_hideCapitalStep) {
+          if (tradingCapital <= 0) {
+            AppToast.showToast('Please enter your trading capital');
+            return;
+          }
+          if (tradingCapital < minCapital) {
+            AppToast.showToast(
+              'Minimum capital is â‚¹${_formatIndianNumber(minCapital)}',
+            );
+            return;
+          }
+          if (tradingCapital > maxCapital) {
+            AppToast.showToast(
+              'Maximum capital is â‚¹${_formatIndianNumber(maxCapital)}',
+            );
+            return;
+          }
         }
         if (_effectiveTradesPerDay == null) {
           AppToast.showToast('Please select trades per day (1 or 2 trades)');
@@ -1321,30 +1409,32 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         nextPage();
       },
       content: [
-        const Text(
-          'Trading Capital',
-          style: TextStyle(
-            fontSize: _Type.body,
-            fontWeight: FontWeight.w700,
-            color: ink,
-          ),
-        ),
-        const SizedBox(height: 6),
-        _capitalField(),
-        if (capitalErrorText != null) ...[
-          const SizedBox(height: 5),
-          Text(
-            capitalErrorText!,
-            style: const TextStyle(
-              fontSize: _Type.caption,
-              fontWeight: FontWeight.w600,
-              color: red,
+        if (!_hideCapitalStep) ...[
+          const Text(
+            'Trading Capital',
+            style: TextStyle(
+              fontSize: _Type.body,
+              fontWeight: FontWeight.w700,
+              color: ink,
             ),
           ),
+          const SizedBox(height: 6),
+          _capitalField(),
+          if (capitalErrorText != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              capitalErrorText!,
+              style: const TextStyle(
+                fontSize: _Type.caption,
+                fontWeight: FontWeight.w600,
+                color: red,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          _wordsCard(),
+          const SizedBox(height: 13),
         ],
-        const SizedBox(height: 8),
-        _wordsCard(),
-        const SizedBox(height: 13),
         _tradingPlanCard(),
         if (tradesPerDay == 2) ...[
           const SizedBox(height: 9),
@@ -1380,7 +1470,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       child: Row(
         children: [
           Text(
-            '₹',
+            'â‚¹',
             style: TextStyle(
               fontSize: _Type.value,
               fontWeight: FontWeight.w600,
@@ -1433,7 +1523,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
             behavior: HitTestBehavior.opaque,
             onTap: () {
               if (_isCapitalEditable) {
-                // Confirm and exit edit mode — this used to just re-enter
+                // Confirm and exit edit mode â€” this used to just re-enter
                 // edit mode every time, so the "done" check icon never
                 // actually finished editing.
                 setState(() => _isCapitalEditable = false);
@@ -1544,29 +1634,33 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
               _tradeButton(2),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Max Risk per Trade (2% of Capital)',
-                  style: TextStyle(
-                    fontSize: _Type.caption,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
+          // Derived from the trading capital, so it stays out while the
+          // capital step is hidden and the amount is a fixed placeholder.
+          if (!_hideCapitalStep) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Max Risk per Trade (2% of Capital)',
+                    style: TextStyle(
+                      fontSize: _Type.caption,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                '₹${_formatIndianNumber(maxRiskPerTrade)}',
-                style: const TextStyle(
-                  fontSize: _Type.value,
-                  fontWeight: FontWeight.w800,
-                  color: green,
+                Text(
+                  'â‚¹${_formatIndianNumber(maxRiskPerTrade)}',
+                  style: const TextStyle(
+                    fontSize: _Type.value,
+                    fontWeight: FontWeight.w800,
+                    color: green,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
@@ -1788,7 +1882,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   }
 
   // ============================================================
-  // PERMISSION STEP 1 — Display over other apps
+  // PERMISSION STEP 1 â€” Display over other apps
   // ============================================================
 
   Widget _permissionStep1Screen() {
@@ -2009,7 +2103,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   }
 
   // ============================================================
-  // PERMISSION STEP 2 — Package usage stats
+  // PERMISSION STEP 2 â€” Package usage stats
   // ============================================================
 
   Widget _permissionStep2Screen() {
@@ -2045,10 +2139,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                 // "Why we need this" card
                 _buildWhyWeNeedThisCard(),
                 const SizedBox(height: 16),
-                // "── What we track ──"
+                // "â”€â”€ What we track â”€â”€"
                 _buildWhatWeTrackSection(),
                 const SizedBox(height: 16),
-                // "✦ This helps Zeno AI provide"
+                // "âœ¦ This helps Zeno AI provide"
                 _buildThisHelpsZenoProvideSection(),
                 const SizedBox(height: 14),
                 // "Your privacy is important" card
@@ -2723,7 +2817,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
               }
               if (tradingCapital < minCapital) {
                 AppToast.showToast(
-                  'Minimum capital is ₹${_formatIndianNumber(minCapital)}',
+                  'Minimum capital is â‚¹${_formatIndianNumber(minCapital)}',
                 );
                 return;
               }
@@ -3083,9 +3177,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         ),
       );
 
-      if (response.isSuccess) {
-        AppToast.showToast('Process setup completed successfully!');
-      } else {
+      if (!response.isSuccess) {
         AppToast.showToast(response.errorMessage ?? 'Process saved');
       }
     } catch (e) {
@@ -3102,7 +3194,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        Navigator.pop(context, true);
+        // The flow used to pop straight back to home here. It now ends on
+        // the completion page, which leaves for home the same way â€” with
+        // `true` â€” once the user taps "Got It".
+        _showProcessCompleted();
       }
     }
   }
@@ -3154,7 +3249,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   Widget _header(int step, {bool reference = false}) {
     return SetupStepHeader(
-      step: SetupFlowStep(step),
+      step: SetupFlowStep(_displayStep(step), total: _visibleStepCount),
       onBack: previousPage,
       accent: reference ? _referencePurple : purple,
       titleStyle: TextStyle(

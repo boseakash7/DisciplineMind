@@ -817,6 +817,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// scroll feel continuous.
   static const double _olderMessagesPrefetchExtent = 700;
 
+  /// Feed rows up to which the list is sized to its content instead of to the
+  /// viewport, so a short conversation sits at the top of the screen.
+  ///
+  /// Sizing to content means every row is laid out at once, so this stays low:
+  /// only a feed this short can leave empty space to begin with, and once it
+  /// is longer the list fills the viewport and builds lazily again.
+  static const int _topAlignFeedItemLimit = 15;
+
   Future<void> _handleScrollForOlderMessages() async {
     if (_loadingOlder.value) return;
     if (!_scrollController.hasClients) return;
@@ -1930,6 +1938,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   firstPendingUnreadId.isNotEmpty,
                   controller,
                 );
+
+                // A reversed list anchors its content to the bottom, so two or
+                // three messages used to sit at the very end of the screen with
+                // a tall empty band above them. Below the row limit the list is
+                // sized to its content and aligned to the top, which closes the
+                // band; past it the list fills the viewport exactly as before.
+                final sizeFeedToContent =
+                    reversedFeedItems.length <= _topAlignFeedItemLimit;
                 return Stack(
                   children: [
                     displayMessages.isEmpty
@@ -1950,105 +1966,112 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               ),
                             ],
                           )
-                        : ListView.builder(
-                            controller: _scrollController,
-                            // Newest at offset 0, growing upwards into the
-                            // history. A forward list can only *estimate* the
-                            // height of rows prepended above the viewport, so
-                            // every page of older messages shifted the content
-                            // under the user's finger and no offset correction
-                            // could be exact. Reversed, a page of history is
-                            // appended past the far end of the scroll range
-                            // instead, which cannot move what is on screen —
-                            // the list stays put with no correction at all.
-                            reverse: true,
-                            cacheExtent: 500,
-                            addRepaintBoundaries: true,
-                            addAutomaticKeepAlives: true,
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: BouncingScrollPhysics(),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            itemCount: reversedFeedItems.length,
-                            itemBuilder: (_, i) {
-                              // Reversed twice — the list paints index 0 at the
-                              // bottom — so rows, date headers and the unread
-                              // separator keep the exact order they had.
-                              final item = reversedFeedItems[i];
-                              Widget childWidget;
-                              var isFirstNewMessage = false;
-                              if (item is _ChatFeedDateHeader) {
-                                childWidget = KeyedSubtree(
-                                  key: ValueKey('chat_date_${item.label}'),
-                                  child: _buildDateSeparator(
-                                    item.label,
-                                    isDark,
-                                  ),
-                                );
-                              } else if (item is _ChatFeedNewMessages) {
-                                childWidget = KeyedSubtree(
-                                  key: const ValueKey('chat_new_messages'),
-                                  child: _buildNewMessagesSeparator(context),
-                                );
-                              } else {
-                                final msgItem = item as _ChatFeedMessage;
-                                isFirstNewMessage =
-                                    msgItem.index == firstNewMessageIndex;
-                                final msg = msgItem.message;
-                                final bubble = _buildMessage(
-                                  context,
-                                  msg,
-                                  controller,
-                                );
-                                final bubbleWithTimestamp =
-                                    _buildMessageWithTimestamp(
-                                      context,
-                                      msg,
-                                      bubble,
-                                    );
-                                final rowKey = msg.messageId.trim().isNotEmpty
-                                    ? ValueKey(
-                                        'chat_row_${msg.messageId}_${msg.type.name}',
-                                      )
-                                    : ValueKey(
-                                        'chat_row_fallback_${msg.type.name}_${msgItem.index}',
-                                      );
-                                final id = msg.messageId.trim();
-                                if (!msg.isUnread ||
-                                    msg.isFromUser ||
-                                    id.isEmpty) {
+                        : Align(
+                            // Only bites while the list is sized to its
+                            // content: a viewport-sized list fills this and
+                            // the alignment makes no difference.
+                            alignment: Alignment.topCenter,
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              shrinkWrap: sizeFeedToContent,
+                              // Newest at offset 0, growing upwards into the
+                              // history. A forward list can only *estimate* the
+                              // height of rows prepended above the viewport, so
+                              // every page of older messages shifted the content
+                              // under the user's finger and no offset correction
+                              // could be exact. Reversed, a page of history is
+                              // appended past the far end of the scroll range
+                              // instead, which cannot move what is on screen —
+                              // the list stays put with no correction at all.
+                              reverse: true,
+                              cacheExtent: 500,
+                              addRepaintBoundaries: true,
+                              addAutomaticKeepAlives: true,
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              itemCount: reversedFeedItems.length,
+                              itemBuilder: (_, i) {
+                                // Reversed twice — the list paints index 0 at the
+                                // bottom — so rows, date headers and the unread
+                                // separator keep the exact order they had.
+                                final item = reversedFeedItems[i];
+                                Widget childWidget;
+                                var isFirstNewMessage = false;
+                                if (item is _ChatFeedDateHeader) {
                                   childWidget = KeyedSubtree(
-                                    key: rowKey,
-                                    child: bubbleWithTimestamp,
+                                    key: ValueKey('chat_date_${item.label}'),
+                                    child: _buildDateSeparator(
+                                      item.label,
+                                      isDark,
+                                    ),
                                   );
-                                } else if (_revealedUnreadMessageIds.contains(
-                                  id,
-                                )) {
+                                } else if (item is _ChatFeedNewMessages) {
                                   childWidget = KeyedSubtree(
-                                    key: rowKey,
-                                    child: bubbleWithTimestamp,
+                                    key: const ValueKey('chat_new_messages'),
+                                    child: _buildNewMessagesSeparator(context),
                                   );
                                 } else {
-                                  childWidget = KeyedSubtree(
-                                    key: rowKey,
-                                    child: id == firstPendingUnreadId
-                                        ? const _UnreadRevealIndicator()
-                                        : const SizedBox.shrink(),
+                                  final msgItem = item as _ChatFeedMessage;
+                                  isFirstNewMessage =
+                                      msgItem.index == firstNewMessageIndex;
+                                  final msg = msgItem.message;
+                                  final bubble = _buildMessage(
+                                    context,
+                                    msg,
+                                    controller,
+                                  );
+                                  final bubbleWithTimestamp =
+                                      _buildMessageWithTimestamp(
+                                        context,
+                                        msg,
+                                        bubble,
+                                      );
+                                  final rowKey = msg.messageId.trim().isNotEmpty
+                                      ? ValueKey(
+                                          'chat_row_${msg.messageId}_${msg.type.name}',
+                                        )
+                                      : ValueKey(
+                                          'chat_row_fallback_${msg.type.name}_${msgItem.index}',
+                                        );
+                                  final id = msg.messageId.trim();
+                                  if (!msg.isUnread ||
+                                      msg.isFromUser ||
+                                      id.isEmpty) {
+                                    childWidget = KeyedSubtree(
+                                      key: rowKey,
+                                      child: bubbleWithTimestamp,
+                                    );
+                                  } else if (_revealedUnreadMessageIds.contains(
+                                    id,
+                                  )) {
+                                    childWidget = KeyedSubtree(
+                                      key: rowKey,
+                                      child: bubbleWithTimestamp,
+                                    );
+                                  } else {
+                                    childWidget = KeyedSubtree(
+                                      key: rowKey,
+                                      child: id == firstPendingUnreadId
+                                          ? const _UnreadRevealIndicator()
+                                          : const SizedBox.shrink(),
+                                    );
+                                  }
+                                }
+                                if (isFirstNewMessage) {
+                                  childWidget = _ScrollIntoViewOnce(
+                                    enabled: _awaitingFirstNewScroll,
+                                    onDone: _releaseFirstNewScroll,
+                                    child: childWidget,
                                   );
                                 }
-                              }
-                              if (isFirstNewMessage) {
-                                childWidget = _ScrollIntoViewOnce(
-                                  enabled: _awaitingFirstNewScroll,
-                                  onDone: _releaseFirstNewScroll,
-                                  child: childWidget,
-                                );
-                              }
-                              return RepaintBoundary(child: childWidget);
-                            },
+                                return RepaintBoundary(child: childWidget);
+                              },
+                            ),
                           ),
                     // Floated over the feed rather than inserted into it: a
                     // row at index 0 would shift every message down the moment

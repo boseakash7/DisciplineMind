@@ -26,6 +26,7 @@ class AnalystSubscriptionStep extends StatefulWidget {
     required this.stepIndex,
     required this.onBack,
     required this.onCompleted,
+    this.stepTotal = SetupFlowStep.totalSteps,
   });
 
   final AnalystSubscriptionController controller;
@@ -33,6 +34,9 @@ class AnalystSubscriptionStep extends StatefulWidget {
   /// Position in the setup flow, or null when the journey runs on its own
   /// from "Add Another Analyst" and shows no step counter.
   final int? stepIndex;
+
+  /// Steps the host flow shows in total, hidden ones excluded.
+  final int stepTotal;
 
   /// Routed through the host flow so one back action serves the whole step.
   final VoidCallback onBack;
@@ -61,6 +65,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
             index,
             subStep: _controller.subStep,
             subStepCount: AnalystSubscriptionController.subStepCount,
+            total: widget.stepTotal,
           );
   }
 
