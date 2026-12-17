@@ -165,6 +165,7 @@ class ChatController extends GetxController {
     _takenActionMessageIds.clear();
     _takenActionTradeIds.clear();
     livePriceRefreshingTradeIds.clear();
+    _livePriceFetchesInFlight.clear();
     _supersededActionKeys.clear();
     currentUserId = null;
     isLoading.value = false;
@@ -279,6 +280,13 @@ class ChatController extends GetxController {
   final Set<String> _takenActionTradeIds = <String>{};
 
   final livePriceRefreshingTradeIds = <String>{}.obs;
+
+  /// In-flight live-price fetches keyed by trade id, so a second caller (a
+  /// refresh tap landing while the automatic refresh is still running) joins
+  /// the running fetch and completes when the new price does, instead of
+  /// being dropped.
+  final Map<String, Future<bool>> _livePriceFetchesInFlight =
+      <String, Future<bool>>{};
   // Older rows disabled by a newer delete request. Include the row identity
   // because the backend can reuse a message_id for the delete update.
   final Set<String> _supersededActionKeys = <String>{};
@@ -1013,18 +1021,46 @@ class ChatController extends GetxController {
     }
   }
 
-  List<ChatMessage> _markAllActionsTaken(List<ChatMessage> list) {
+  /// Disables the pending rows a newly arrived delete request supersedes.
+  ///
+  /// [keepKeys] holds the identities of the delete requests that arrived in
+  /// the same batch. A row already in the feed can come back in a delta sync —
+  /// two resumes syncing at once after a notification tap, or a backend whose
+  /// `direction=after` includes the cursor row — and marking that copy would
+  /// disable the very request the user still has to answer. The key is also
+  /// remembered in [_supersededActionKeys], so without this guard the row
+  /// stays disabled through every later reload.
+  List<ChatMessage> _markAllActionsTaken(
+    List<ChatMessage> list, {
+    Set<String> keepKeys = const <String>{},
+  }) {
     return list.map((m) {
       if (m.actionTaken != null) return m;
 
+      final key = _supersededActionKey(m);
+      // This row *is* one of the arriving delete requests, not an older row
+      // the request supersedes.
+      if (key.isNotEmpty && keepKeys.contains(key)) return m;
+
       // Keep older rows in the feed, but remember their disabled state so the
       // silent full refresh cannot re-enable their buttons.
-      final messageId = m.messageId.trim();
-      if (messageId.isNotEmpty) {
-        _supersededActionKeys.add(_supersededActionKey(m));
+      if (key.isNotEmpty) {
+        _supersededActionKeys.add(key);
       }
       return _withActionTaken(m, 1);
     }).toList();
+  }
+
+  /// Identities of the delete requests in [incoming], for [keepKeys].
+  Set<String> _deleteRequestActionKeys(List<ChatMessage> incoming) {
+    final keys = <String>{};
+    for (final m in incoming) {
+      if (!_isDeleteTradeRequestMessage(m)) continue;
+      if (_isActionTakenValue(m.actionTaken)) continue;
+      final key = _supersededActionKey(m);
+      if (key.isNotEmpty) keys.add(key);
+    }
+    return keys;
   }
 
   /// Fetch messages from API
@@ -1173,7 +1209,12 @@ class ChatController extends GetxController {
           final base = messages.toList();
           final hasDeleteRequest = _incomingHasDeleteTradeRequest(incoming);
           final merged = _mergeUniqueMessages(
-            base: hasDeleteRequest ? _markAllActionsTaken(base) : base,
+            base: hasDeleteRequest
+                ? _markAllActionsTaken(
+                    base,
+                    keepKeys: _deleteRequestActionKeys(incoming),
+                  )
+                : base,
             incoming: incoming,
             prepend: false,
           );
@@ -1944,19 +1985,47 @@ class ChatController extends GetxController {
 
   /// Fetches the latest user-specific market price and updates visible trade
   /// cards immediately. The next chat refresh remains the source of truth.
-  Future<bool> refreshTradeLivePrice(NewTradeOpportunityMessage msg) async {
+  ///
+  /// [silent] suppresses every toast, for the automatic refresh the chat fires
+  /// when it opens: the card keeps showing the price it already has and simply
+  /// swaps in the new one, with no interruption for the user.
+  Future<bool> refreshTradeLivePrice(
+    NewTradeOpportunityMessage msg, {
+    bool silent = false,
+  }) {
     final userId = Common.userData.value?.payload?.id?.toString();
     final tradeId = msg.tradeId.trim();
     if (userId == null || userId.isEmpty) {
-      AppToast.showToast('Please sign in to refresh market price');
-      return false;
+      if (!silent) {
+        AppToast.showToast('Please sign in to refresh market price');
+      }
+      return Future<bool>.value(false);
     }
     if (tradeId.isEmpty) {
-      AppToast.showToast('Missing trade id');
-      return false;
+      if (!silent) AppToast.showToast('Missing trade id');
+      return Future<bool>.value(false);
     }
-    if (livePriceRefreshingTradeIds.contains(tradeId)) return false;
+    // Join the fetch already running for this trade rather than starting a
+    // second one, so the caller still only completes once the price is in.
+    final inFlight = _livePriceFetchesInFlight[tradeId];
+    if (inFlight != null) return inFlight;
 
+    final fetch = _fetchTradeLivePrice(
+      msg,
+      userId: userId,
+      tradeId: tradeId,
+      silent: silent,
+    );
+    _livePriceFetchesInFlight[tradeId] = fetch;
+    return fetch;
+  }
+
+  Future<bool> _fetchTradeLivePrice(
+    NewTradeOpportunityMessage msg, {
+    required String userId,
+    required String tradeId,
+    required bool silent,
+  }) async {
     livePriceRefreshingTradeIds.add(tradeId);
     try {
       final api = Get.isRegistered<ApiService>()
@@ -1967,9 +2036,11 @@ class ChatController extends GetxController {
         'trade_id': tradeId,
       });
       if (!response.isSuccess) {
-        AppToast.showToast(
-          response.errorMessage ?? 'Could not refresh market price',
-        );
+        if (!silent) {
+          AppToast.showToast(
+            response.errorMessage ?? 'Could not refresh market price',
+          );
+        }
         return false;
       }
 
@@ -1981,23 +2052,31 @@ class ChatController extends GetxController {
           : <String, dynamic>{};
       final livePrice = payload['live_price']?.toString().trim() ?? '';
       if (livePrice.isEmpty || livePrice == 'null') {
-        AppToast.showToast('Market price is unavailable right now');
+        if (!silent) {
+          AppToast.showToast('Market price is unavailable right now');
+        }
         return false;
       }
-      final fetchedAt = payload['fetched_at']?.toString().trim() ?? '';
+      // Fall back to "now" so the card can always label the price with a time,
+      // even when the backend omits fetched_at.
+      final rawFetchedAt = payload['fetched_at']?.toString().trim() ?? '';
+      final fetchedAt = (rawFetchedAt.isEmpty || rawFetchedAt == 'null')
+          ? DateTime.now().millisecondsSinceEpoch.toString()
+          : rawFetchedAt;
       _replaceTradeLivePrice(
         tradeId: tradeId,
         messageId: msg.messageId,
         price: livePrice,
         fetchedAt: fetchedAt,
       );
-      AppToast.showToast('Market price refreshed');
+      if (!silent) AppToast.showToast('Market price refreshed');
       return true;
     } catch (e, stack) {
       debugPrint('[ChatController] refreshTradeLivePrice error: $e\n$stack');
-      AppToast.showToast('Could not refresh market price');
+      if (!silent) AppToast.showToast('Could not refresh market price');
       return false;
     } finally {
+      _livePriceFetchesInFlight.remove(tradeId);
       livePriceRefreshingTradeIds.remove(tradeId);
     }
   }

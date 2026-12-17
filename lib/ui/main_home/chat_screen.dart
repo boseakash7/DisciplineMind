@@ -16,6 +16,7 @@ import 'package:discipline_mind/ui/widgets/app_motion.dart';
 import 'package:discipline_mind/ui/widgets/app_toast.dart';
 import 'package:discipline_mind/ui/widgets/audio_wave_visualizer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -67,7 +68,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// One timer for a whole burst of unread messages, so the feed shows a
   /// single typing indicator rather than one per message.
   Timer? _unreadBurstTimer;
-  bool _isLoadingOlder = false;
+
+  /// A page of older messages is in flight. Doubles as the re-entrancy guard
+  /// and as the top spinner's source, so showing the spinner does not rebuild
+  /// the feed.
+  final ValueNotifier<bool> _loadingOlder = ValueNotifier<bool>(false);
   bool _suppressAutoBottomScroll = false;
   bool _skipNextAutoBottomScroll = false;
   bool _didInitialBottomSnap = false;
@@ -80,7 +85,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Set<String> _actionTakenTradeIds = <String>{};
   final Set<String> _animatedResponseKeys = <String>{};
   final Set<String> _completedResponseKeys = <String>{};
-  final Set<String> _autoLivePriceFetchKeys = <String>{};
+
+  /// Trade cards whose live price has already been refreshed for this visit.
+  ///
+  /// Cleared every time the chat is opened, re-selected or resumed, so a card
+  /// that is on screen refreshes once per visit instead of once per app run —
+  /// the user always sees a current price when they open the chat — and never
+  /// on every rebuild.
+  final Set<String> _livePriceFetchedKeys = <String>{};
+
+  /// Trade cards whose refresh icon the user tapped and whose fetch is still
+  /// in flight. Only these show the spinner — a background refresh must not.
+  final Set<String> _manualLivePriceRefreshKeys = <String>{};
 
   /// Button label once the trade has been added to the watchlist
   /// (`action_taken` is set).
@@ -108,7 +124,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// changes the instruction text above the button; nothing is sent anywhere.
   final Set<String> _declinedWatchlistKeys = <String>{};
   Timer? _jumpToLatestTimer;
-  Timer? _scrollStabilizationTimer;
   Timer? _firstNewMessageTimer;
 
   /// Voice recording states.
@@ -705,6 +720,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _syncOnTabFocus() {
     if (_chatController.isClosed) return;
+    // Opening the chat again makes every visible trade card fetch its market
+    // price once more, so the CMP on screen is never a stale one from an
+    // earlier visit.
+    _livePriceFetchedKeys.clear();
     // Fallback for a dropped silent refresh push: syncFromServer upgrades to a
     // full reload when a watchlist action is still waiting on the backend.
     unawaited(
@@ -721,13 +740,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.removeObserver(this);
     _jumpToLatestTimer?.cancel();
-    _scrollStabilizationTimer?.cancel();
     _firstNewMessageTimer?.cancel();
     _unreadBurstTimer?.cancel();
     _disposeRecorder();
     _scrollController.removeListener(_onChatScroll);
     _textController.dispose();
     _showScrollToLatest.dispose();
+    _loadingOlder.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -740,7 +759,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _updateScrollToLatestVisibility() {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
-    final distanceFromBottom = position.maxScrollExtent - position.pixels;
+    // Reversed feed: the distance from the newest message is the offset.
+    final distanceFromBottom = position.pixels;
     final shouldShow =
         position.maxScrollExtent > 120 && distanceFromBottom > 120;
     if (shouldShow != _showScrollToLatest.value) {
@@ -761,8 +781,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool _isNearBottom() {
     if (!_scrollController.hasClients) return false;
-    final position = _scrollController.position;
-    return (position.maxScrollExtent - position.pixels) <= 80;
+    return _scrollController.position.pixels <= 80;
   }
 
   String _firstMessageId(List<ChatMessage> list) {
@@ -788,24 +807,52 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return 'local:${last.type.name}:${last.timestamp}:${content.hashCode}';
   }
 
+  /// How close to the top the feed has to be before the next page starts
+  /// loading.
+  ///
+  /// Waiting for the user to actually reach the top meant the request only
+  /// began once the list had already hit its hard stop, so every page load
+  /// read as a freeze. Roughly a screen of lead time is usually enough for the
+  /// response to arrive before the user gets there, which is what makes the
+  /// scroll feel continuous.
+  static const double _olderMessagesPrefetchExtent = 700;
+
   Future<void> _handleScrollForOlderMessages() async {
-    if (_isLoadingOlder) return;
+    if (_loadingOlder.value) return;
     if (!_scrollController.hasClients) return;
-    if (_scrollController.position.pixels > 24) return;
+    final position = _scrollController.position;
+    // Reversed feed: the oldest loaded message is at maxScrollExtent, so that
+    // is the end the user is heading for.
+    final distanceFromOldest = position.maxScrollExtent - position.pixels;
+    final atOldest = distanceFromOldest <= 24;
+    // Prefetching is for someone reading back through the history, so it only
+    // runs while they are scrolling that way (offset increasing). Without the
+    // direction check a short conversation would fetch a page during the
+    // programmatic snap to the newest message on open, flashing the spinner
+    // for no reason. Reaching the end still loads regardless, for the case
+    // where a fling has already settled there.
+    final scrollingTowardsOlder =
+        position.userScrollDirection == ScrollDirection.reverse;
+    if (!atOldest &&
+        !(scrollingTowardsOlder &&
+            distanceFromOldest <= _olderMessagesPrefetchExtent)) {
+      return;
+    }
     if (!Get.isRegistered<ChatController>()) return;
     final controller = Get.find<ChatController>();
     if (controller.isLoading.value || controller.messages.isEmpty) return;
     if (!controller.hasMoreOlderMessages.value) return;
-    _isLoadingOlder = true;
+    _loadingOlder.value = true;
     _suppressAutoBottomScroll = true;
     _skipNextAutoBottomScroll = true;
     final beforeIds = controller.messages
         .map((m) => m.messageId.trim())
         .where((id) => id.isNotEmpty)
         .toSet();
-    final previousPixels = _scrollController.position.pixels;
-    final previousMax = _scrollController.position.maxScrollExtent;
     try {
+      // No scroll offset to save or restore. The page lands past
+      // maxScrollExtent, beyond everything the viewport is showing, so the
+      // rows under the user's finger do not move by a single pixel.
       await controller.loadOlderMessages();
       if (mounted) {
         final prependedUnreadIds = <String>{};
@@ -821,17 +868,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           });
         }
       }
-      if (!mounted || !_scrollController.hasClients) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) return;
-        final newMax = _scrollController.position.maxScrollExtent;
-        final addedExtent = (newMax - previousMax).clamp(0.0, double.infinity);
-        final target = previousPixels + addedExtent;
-        final bounded = target.clamp(0.0, newMax);
-        _scrollController.jumpTo(bounded);
-      });
     } finally {
-      _isLoadingOlder = false;
+      _loadingOlder.value = false;
       // Keep suppression for this frame so list-length rebuild won't try to
       // snap to bottom while older messages are being inserted.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -840,9 +878,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The feed is reversed, so the newest message sits at offset 0 and the
+  /// bottom is a fixed target that cannot move as content grows.
   void _scrollToBottom({bool animated = false}) {
     if (!_scrollController.hasClients) return;
-    final target = _scrollController.position.maxScrollExtent;
+    final target = _scrollController.position.minScrollExtent;
     if (animated) {
       _scrollController.animateTo(
         target,
@@ -872,40 +912,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
   }
 
-  /// Scroll until [maxScrollExtent] stabilizes so tall messages are fully visible.
-  void _scheduleScrollToBottom({int attempt = 0}) {
-    const maxAttempts = 18;
+  /// Pins the feed to the newest message after the next frame.
+  ///
+  /// This used to re-scroll up to eighteen times, chasing a `maxScrollExtent`
+  /// that kept growing while tall rows (images, trade cards) settled. In the
+  /// reversed feed the bottom is offset 0 and never moves, so one jump is
+  /// exact and late layout above it changes nothing.
+  void _scheduleScrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-
-      final max = _scrollController.position.maxScrollExtent;
       _scrollToBottom(animated: false);
-
-      if (attempt >= maxAttempts) return;
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) return;
-        final nextMax = _scrollController.position.maxScrollExtent;
-        final nextPixels = _scrollController.position.pixels;
-        final stillGrowing = nextMax > max + 0.5;
-        final notFullyScrolled = (nextMax - nextPixels).abs() > 2.0;
-
-        if (stillGrowing || notFullyScrolled) {
-          _scheduleScrollToBottom(attempt: attempt + 1);
-          return;
-        }
-
-        // Late layout (images, rich cards) can still grow after extent looks stable.
-        if (attempt < 8) {
-          _scrollStabilizationTimer?.cancel();
-          _scrollStabilizationTimer = Timer(
-            Duration(milliseconds: 40 + attempt * 25),
-            () {
-              if (mounted) _scheduleScrollToBottom(attempt: attempt + 1);
-            },
-          );
-        }
-      });
     });
   }
 
@@ -1889,10 +1905,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     });
                   }
                 }
-                final feedItems = _buildChatFeedItems(
+                final reversedFeedItems = _buildChatFeedItems(
                   displayMessages,
                   hasProcess: process != null,
-                );
+                ).reversed.toList();
                 final firstNewMessageIndex = _latestUnreadBurstStartIndex(
                   displayMessages,
                 );
@@ -1936,6 +1952,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           )
                         : ListView.builder(
                             controller: _scrollController,
+                            // Newest at offset 0, growing upwards into the
+                            // history. A forward list can only *estimate* the
+                            // height of rows prepended above the viewport, so
+                            // every page of older messages shifted the content
+                            // under the user's finger and no offset correction
+                            // could be exact. Reversed, a page of history is
+                            // appended past the far end of the scroll range
+                            // instead, which cannot move what is on screen —
+                            // the list stays put with no correction at all.
+                            reverse: true,
                             cacheExtent: 500,
                             addRepaintBoundaries: true,
                             addAutomaticKeepAlives: true,
@@ -1946,9 +1972,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               horizontal: 12,
                               vertical: 8,
                             ),
-                            itemCount: feedItems.length,
+                            itemCount: reversedFeedItems.length,
                             itemBuilder: (_, i) {
-                              final item = feedItems[i];
+                              // Reversed twice — the list paints index 0 at the
+                              // bottom — so rows, date headers and the unread
+                              // separator keep the exact order they had.
+                              final item = reversedFeedItems[i];
                               Widget childWidget;
                               var isFirstNewMessage = false;
                               if (item is _ChatFeedDateHeader) {
@@ -2021,6 +2050,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               return RepaintBoundary(child: childWidget);
                             },
                           ),
+                    // Floated over the feed rather than inserted into it: a
+                    // row at index 0 would shift every message down the moment
+                    // loading starts and back up when the page lands, which is
+                    // the jump this is meant to replace.
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _loadingOlder,
+                      builder: (context, loading, child) {
+                        if (!loading) return const SizedBox.shrink();
+                        return Positioned(
+                          top: 10,
+                          left: 0,
+                          right: 0,
+                          child: Center(child: child),
+                        );
+                      },
+                      child: Material(
+                        elevation: 3,
+                        color: isDark ? const Color(0xFF1E222A) : Colors.white,
+                        shadowColor: Colors.black26,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Text(
+                                'Loading earlier messages',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _secondaryText(isDark),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     ValueListenableBuilder<bool>(
                       valueListenable: _showScrollToLatest,
                       builder: (context, show, child) {
@@ -2884,13 +2965,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// Copies the symbol, opens the broker app, then asks for confirmation.
+  ///
+  /// The only place the symbol is put on the clipboard: this is the step where
+  /// the user has to search for the instrument to add it to their watchlist.
   Future<void> _openWatchlistApp(
     NewTradeOpportunityMessage msg,
     ChatController controller,
   ) async {
     setState(() => _expandedWatchlistKeys.add(_watchlistKey(msg)));
     _markTradingAppOpened(msg);
-    await _openTradingApp(msg, controller);
+    await _openTradingApp(msg, controller, copySymbol: true);
   }
 
   /// Runs a button's action with immediate visual feedback.
@@ -4904,17 +4988,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _openedTradingAppMessageIds.add(key));
   }
 
+  /// Opens the trading app, copying the broker-ready symbol first only when
+  /// [copySymbol] is set.
+  ///
+  /// The symbol is only needed at the one step where the user has to find the
+  /// instrument in their broker app — adding the trade to the watchlist. Every
+  /// later event (GTT, edit, delete, target/SL hit, execution) acts on a trade
+  /// the user already has on screen there, so copying and toasting again would
+  /// be noise, and would clobber whatever the user has on their clipboard.
   Future<void> _openTradingApp(
     ChatMessage sourceMessage,
-    ChatController controller,
-  ) async {
-    final formattedSymbol = _formattedSymbolFor(sourceMessage);
-    if (formattedSymbol.isNotEmpty) {
-      try {
-        await Clipboard.setData(ClipboardData(text: formattedSymbol));
-        await AppToast.showToast('Copied $formattedSymbol to clipboard');
-      } catch (e) {
-        debugPrint('[ChatScreen] Failed to copy formatted symbol: $e');
+    ChatController controller, {
+    bool copySymbol = false,
+  }) async {
+    if (copySymbol) {
+      final formattedSymbol = _formattedSymbolFor(sourceMessage);
+      if (formattedSymbol.isNotEmpty) {
+        try {
+          await Clipboard.setData(ClipboardData(text: formattedSymbol));
+          await AppToast.showToast('Copied $formattedSymbol to clipboard');
+        } catch (e) {
+          debugPrint('[ChatScreen] Failed to copy formatted symbol: $e');
+        }
       }
     }
     await controller.openTradingApp();
@@ -5424,18 +5519,56 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Refreshes this card's market price once per chat visit, in the background.
+  ///
+  /// Called only from the branch that actually shows the CMP badge, so cards
+  /// that hide the price (completed, edited, invalid, delete requests) never
+  /// hit the live-price endpoint. The fetch is silent: the card keeps showing
+  /// the price it already has until the new one lands, so the display never
+  /// flips back to "Getting live price".
   void _ensureLivePriceFetch(NewTradeOpportunityMessage msg) {
-    if (msg.hasUserLivePrice) return;
-    final tradeId = msg.tradeId.trim();
-    if (tradeId.isEmpty) return;
-
-    final fetchKey = '${msg.messageId}|$tradeId';
-    if (!_autoLivePriceFetchKeys.add(fetchKey)) return;
+    if (msg.tradeId.trim().isEmpty) return;
+    if (!_livePriceFetchedKeys.add(_livePriceFetchKey(msg))) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_chatController.refreshTradeLivePrice(msg));
+      unawaited(_chatController.refreshTradeLivePrice(msg, silent: true));
     });
+  }
+
+  String _livePriceFetchKey(NewTradeOpportunityMessage msg) =>
+      '${msg.messageId}|${msg.tradeId.trim()}';
+
+  /// Tap handler for the badge's refresh icon. Unlike the automatic refresh
+  /// this one is visible: the icon keeps spinning until the new price is on
+  /// the card (or the fetch fails, which is toasted).
+  Future<void> _manualLivePriceRefresh(NewTradeOpportunityMessage msg) async {
+    final key = _livePriceFetchKey(msg);
+    if (_manualLivePriceRefreshKeys.contains(key)) return;
+    setState(() => _manualLivePriceRefreshKeys.add(key));
+    try {
+      await _chatController.refreshTradeLivePrice(msg);
+    } finally {
+      if (mounted) {
+        setState(() => _manualLivePriceRefreshKeys.remove(key));
+      } else {
+        _manualLivePriceRefreshKeys.remove(key);
+      }
+    }
+  }
+
+  /// Clock time the shown market price was fetched at, e.g. `10:42 AM`.
+  /// Empty when the backend sent no usable timestamp.
+  String _livePriceTimeLabel(NewTradeOpportunityMessage msg) {
+    final fetchedAt = parseChatTimestamp(msg.userLivePriceFetchedAt);
+    if (fetchedAt == null) return '';
+    final local = fetchedAt.toLocal();
+    final hour = local.hour == 0
+        ? 12
+        : (local.hour > 12 ? local.hour - 12 : local.hour);
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
   }
 
   Widget _buildTradeOpportunityCard(
@@ -5473,7 +5606,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // Keep the existing CMP visibility rules intact. In particular,
     // action_taken=1 hides the CMP section as it did before live-price data.
     final showMarketPriceBadge = !effectiveHideMarketPrice;
-    if (showMarketPriceBadge && !msg.hasUserLivePrice) {
+    if (showMarketPriceBadge) {
       _ensureLivePriceFetch(msg);
     }
 
@@ -5547,6 +5680,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ? _formatTradeCardPrice(msg.userLivePrice)
                   : '',
               isFetching: !msg.hasUserLivePrice,
+              timeLabel: _livePriceTimeLabel(msg),
+              // Only a tap spins the icon. A background refresh must leave the
+              // badge exactly as it is.
+              isRefreshing:
+                  msg.tradeId.trim().isNotEmpty &&
+                  (!msg.hasUserLivePrice ||
+                      _manualLivePriceRefreshKeys.contains(
+                        _livePriceFetchKey(msg),
+                      )),
+              // The refresh control only appears once a price is on screen —
+              // there is nothing to refresh while the first fetch is still
+              // running, and the badge itself is hidden wherever the CMP is
+              // not shown at all.
+              onRefresh: msg.hasUserLivePrice && msg.tradeId.trim().isNotEmpty
+                  ? () => unawaited(_manualLivePriceRefresh(msg))
+                  : null,
             ),
           ),
         ],
@@ -8231,10 +8380,23 @@ class _BlinkingCurrentPriceBadge extends StatefulWidget {
   const _BlinkingCurrentPriceBadge({
     required this.price,
     required this.isFetching,
+    this.timeLabel = '',
+    this.isRefreshing = false,
+    this.onRefresh,
   });
 
   final String price;
   final bool isFetching;
+
+  /// Clock time the price was fetched at. Hidden when empty.
+  final String timeLabel;
+
+  /// A fetch is in flight. Only swaps the refresh icon for a spinner; the
+  /// price itself keeps showing so a background refresh is invisible.
+  final bool isRefreshing;
+
+  /// Null hides the refresh control (no price yet, or no trade id).
+  final VoidCallback? onRefresh;
 
   @override
   State<_BlinkingCurrentPriceBadge> createState() =>
@@ -8262,44 +8424,95 @@ class _BlinkingCurrentPriceBadgeState extends State<_BlinkingCurrentPriceBadge>
     super.dispose();
   }
 
+  /// Refresh control, or the in-flight spinner in its place.
+  ///
+  /// Sits outside the blink so it stays readable and tappable, and so a
+  /// refresh never changes how the price itself is displayed.
+  Widget _refreshControl() {
+    if (widget.isRefreshing) {
+      return Padding(
+        padding: const EdgeInsets.all(7),
+        child: SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.red.shade400),
+          ),
+        ),
+      );
+    }
+    return Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onRefresh,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            Icons.refresh_rounded,
+            size: 18,
+            color: Colors.red.shade600,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final showRefreshControl = widget.isRefreshing || widget.onRefresh != null;
+
     // Kept identical in both themes (matches screenshots — red badge sits on
     // the always-white trade card, so it doesn't need a dark variant).
-    return FadeTransition(
-      opacity: _controller,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFECACA)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Current Market Price',
-              style: TextStyle(
-                color: Colors.red.shade400,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                height: 1.2,
+    return Container(
+      padding: const EdgeInsets.only(left: 14, right: 8, top: 8, bottom: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: FadeTransition(
+              opacity: _controller,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.timeLabel.isEmpty
+                        ? 'Current Market Price'
+                        : 'Current Market Price · ${widget.timeLabel}',
+                    style: TextStyle(
+                      color: Colors.red.shade400,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.isFetching ? 'Getting live price' : widget.price,
+                    style: TextStyle(
+                      color: Colors.red.shade600,
+                      fontSize: widget.isFetching ? 13 : 20,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              widget.isFetching ? 'Getting live price' : widget.price,
-              style: TextStyle(
-                color: Colors.red.shade600,
-                fontSize: widget.isFetching ? 13 : 20,
-                fontWeight: FontWeight.w800,
-                height: 1.15,
-              ),
-            ),
+          ),
+          if (showRefreshControl) ...[
+            const SizedBox(width: 6),
+            _refreshControl(),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -8373,7 +8586,10 @@ class _ScrollIntoViewOnceState extends State<_ScrollIntoViewOnce> {
     if (scrollable != null) {
       Scrollable.ensureVisible(
         context,
-        alignment: 0.0,
+        // The feed is reversed, so its leading edge is the bottom of the
+        // screen. Aligning the row's *trailing* edge is what puts it at the
+        // top of the viewport, which is where a new message is wanted.
+        alignment: 1.0,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
