@@ -69,12 +69,12 @@ class SubscriptionStatCard extends StatelessWidget {
   });
 
   /// Score tile from the design, in its warm yellow.
-  factory SubscriptionStatCard.score(int score) => SubscriptionStatCard(
+  factory SubscriptionStatCard.score(num score) => SubscriptionStatCard(
     icon: Icons.star_rounded,
     iconColor: const Color(0xFFF5A623),
     iconBackground: const Color(0xFFFFF2D6),
     label: 'MCT Score',
-    value: IndianDigits.of(score),
+    value: IndianDigits.of(score.round()),
   );
 
   factory SubscriptionStatCard.mode(String mode) => SubscriptionStatCard(

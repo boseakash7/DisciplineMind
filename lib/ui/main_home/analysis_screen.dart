@@ -732,7 +732,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'You need ${next.remainingScore} more points to reach ${next.displayLabel}',
+                  'You need ${next.remainingScore.round()} more points to reach ${next.displayLabel}',
                   style: TextStyle(
                     fontSize: 11,
                     color: _secondaryTextColor,
@@ -773,7 +773,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
           : 'Daily Score',
       icon: Icons.show_chart_rounded,
       lineColor: _scoreLineColor,
-      headerText: 'Current DMT Score - ${payload.displayScore}',
+      headerText: 'Current DMT Score - ${payload.displayScore.round()}',
       revealFactor: revealFactor,
       child: history.isEmpty
           ? _emptyChart('No daily scores yet')
@@ -789,7 +789,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
               onTouch: (i) => setState(() => _touchedScoreIndex = i),
               tooltipBuilder: (i, v) {
                 final e = history[i];
-                return '${e.scoreDateFormatted.isNotEmpty ? e.scoreDateFormatted : e.scoreDate}\n${e.dailyScore} pts';
+                return '${e.scoreDateFormatted.isNotEmpty ? e.scoreDateFormatted : e.scoreDate}\n${e.dailyScore.round()} pts';
               },
             ),
     );

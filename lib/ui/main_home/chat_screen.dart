@@ -1312,6 +1312,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final yesterday = today.subtract(const Duration(days: 1));
     if (day == today) return 'Today';
     if (day == yesterday) return 'Yesterday';
+    final label = _dayMonth(day);
+    return day.year == today.year ? label : '$label ${day.year}';
+  }
+
+  String _dayMonth(DateTime day) {
     const months = <String>[
       'Jan',
       'Feb',
@@ -1327,8 +1332,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       'Dec',
     ];
     final month = months[day.month - 1];
-    if (day.year == today.year) return '${day.day} $month';
-    return '${day.day} $month ${day.year}';
+    return '${day.day} $month';
   }
 
   String _relativeMessageTime(String timestamp) {
@@ -2908,7 +2912,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ///
   ///     Stop Loss for
   ///     SENSEX 73500 22 Oct CE
-  ///     is **HIT**.
+  ///     is **HIT** at 18 Dec 14:20.
   ///
   /// The contract sits on its own line so the instrument, strike, expiry and
   /// option type stay together instead of wrapping wherever the width runs
@@ -2920,8 +2924,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// hit that is none of the three.
   String _hitCardText(AlertHitWithButtonMessage msg) {
     final symbol = _formattedSymbolFor(msg);
-    if (symbol.isEmpty) return msg.text;
-
     final String subject;
     if (msg.isSlHit) {
       subject = 'Stop Loss';
@@ -2933,7 +2935,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return msg.text;
     }
 
-    return '$subject for<br>$symbol<br>is <b>HIT</b>.';
+    final text = symbol.isEmpty
+        ? msg.text
+        : '$subject for<br>$symbol<br>is <b>HIT</b>.';
+    final time = msg.hitTime?.toLocal();
+    if (time == null || text.trim().isEmpty) return text;
+
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    final prefix = text.trimRight().replaceFirst(RegExp(r'\.$'), '');
+    return '$prefix at ${_dayMonth(time)} $hour:$minute.';
   }
 
   /// Mark and tint for a hit card: red falling trend for a stop loss, green

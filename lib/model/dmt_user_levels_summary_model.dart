@@ -23,7 +23,7 @@ class DmtUserLevelsSummaryResponse {
 
 class DmtUserLevelsSummaryPayload {
   final int userId;
-  final int currentScore;
+  final num currentScore;
   final DmtLevel? currentLevel;
   final DmtScoreNextLevel? nextLevel;
   final List<DmtUserLevelSummaryItem> levels;
@@ -54,7 +54,7 @@ class DmtUserLevelsSummaryPayload {
 
     return DmtUserLevelsSummaryPayload(
       userId: int.tryParse(json['user_id']?.toString() ?? '') ?? 0,
-      currentScore: int.tryParse(json['current_score']?.toString() ?? '') ?? 0,
+      currentScore: num.tryParse(json['current_score']?.toString() ?? '') ?? 0,
       currentLevel: currentRaw is Map
           ? DmtLevel.fromJson(Map<String, dynamic>.from(currentRaw))
           : null,
@@ -95,7 +95,7 @@ class DmtUserLevelSummaryItem {
   final String tradeAccuracyText;
   final dynamic totalAverageReturnPercentage;
   final dynamic totalMctAverageReturnPercentage;
-  final int levelTotalScore;
+  final num levelTotalScore;
   final DmtScoreNextLevel? nextLevel;
   final List<DmtLevelScoreHistoryEntry> scoreHistory;
 
@@ -157,7 +157,7 @@ class DmtUserLevelSummaryItem {
       totalMctAverageReturnPercentage:
           json['total_mct_average_return_percentage'] ?? 0,
       levelTotalScore:
-          int.tryParse(json['level_total_score']?.toString() ?? '') ?? 0,
+          num.tryParse(json['level_total_score']?.toString() ?? '') ?? 0,
       nextLevel: nextRaw is Map
           ? DmtScoreNextLevel.fromJson(Map<String, dynamic>.from(nextRaw))
           : null,
@@ -203,8 +203,8 @@ class DmtLevelScoreHistoryEntry {
   final int id;
   final String scoreDate;
   final String scoreDateFormatted;
-  final int dailyScore;
-  final int levelCumulativeScore;
+  final num dailyScore;
+  final num levelCumulativeScore;
   final int maxScore;
 
   const DmtLevelScoreHistoryEntry({
@@ -221,9 +221,9 @@ class DmtLevelScoreHistoryEntry {
       id: int.tryParse(json['id']?.toString() ?? '') ?? 0,
       scoreDate: json['score_date']?.toString().trim() ?? '',
       scoreDateFormatted: json['score_date_formatted']?.toString().trim() ?? '',
-      dailyScore: int.tryParse(json['daily_score']?.toString() ?? '') ?? 0,
+      dailyScore: num.tryParse(json['daily_score']?.toString() ?? '') ?? 0,
       levelCumulativeScore:
-          int.tryParse(json['level_cumulative_score']?.toString() ?? '') ?? 0,
+          num.tryParse(json['level_cumulative_score']?.toString() ?? '') ?? 0,
       maxScore: int.tryParse(json['max_score']?.toString() ?? '') ?? 60,
     );
   }

@@ -12,7 +12,7 @@ void main() {
     testWidgets('completion page at width $width', (tester) async {
       tester.view.devicePixelRatio = 2;
       tester.view.physicalSize = Size(width * 2, width == 369 ? 1600 : 1300);
-      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetPhysicalSize); 
       addTearDown(tester.view.resetDevicePixelRatio);
       var closed = false;
       await tester.pumpWidget(

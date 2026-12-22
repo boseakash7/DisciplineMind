@@ -692,7 +692,7 @@ class _CardContent extends StatelessWidget {
                       index: i,
                       dateLabel: history[i].chartDateLabel,
                       scoreLabel:
-                          '${history[i].dailyScore}/${history[i].maxScore}',
+                          '${history[i].dailyScore.round()}/${history[i].maxScore}',
                       color: color,
                       isDark: isDark,
                     ),
@@ -704,7 +704,7 @@ class _CardContent extends StatelessWidget {
             const SizedBox(height: 14),
           ],
           Text(
-            'Current Score under ${level.displayLabel} - ${level.levelTotalScore}',
+            'Current Score under ${level.displayLabel} - ${level.levelTotalScore.round()}',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
@@ -712,10 +712,10 @@ class _CardContent extends StatelessWidget {
               color: isDark ? Colors.white70 : Colors.grey.shade700,
             ),
           ),
-          if (next != null && next.remainingScore > 0) ...[
+          if (next != null && next.remainingScore.round() > 0) ...[
             const SizedBox(height: 6),
             Text(
-              'You need ${next.remainingScore} more Score to reach next Level',
+              'You need ${next.remainingScore.round()} more Score to reach next Level',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -763,14 +763,17 @@ class _CardContent extends StatelessWidget {
             width: 48,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: Text(
-              scoreLabel,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                scoreLabel,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
               ),
             ),
           ),

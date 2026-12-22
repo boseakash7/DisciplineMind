@@ -490,6 +490,11 @@ class AlertHitWithButtonMessage extends ChatMessage {
   final bool isTargetHit;
   final String status;
   final String targetHitPrice;
+  final String hitAt;
+
+  DateTime? get hitTime =>
+      parseChatTimestamp(hitAt) ?? parseChatTimestamp(timestamp);
+
   final String formattedSymbol;
   final NewTradeOpportunityMessage? tradeData;
 
@@ -509,6 +514,7 @@ class AlertHitWithButtonMessage extends ChatMessage {
     this.isTargetHit = false,
     this.status = '',
     this.targetHitPrice = '',
+    this.hitAt = '',
     this.formattedSymbol = '',
     this.tradeData,
     this.isWatchlistFlow = false,
@@ -530,6 +536,7 @@ class AlertHitWithButtonMessage extends ChatMessage {
     bool? isTargetHit,
     String? status,
     String? targetHitPrice,
+    String? hitAt,
     String? formattedSymbol,
     NewTradeOpportunityMessage? tradeData,
     bool? isWatchlistFlow,
@@ -549,6 +556,7 @@ class AlertHitWithButtonMessage extends ChatMessage {
       isTargetHit: isTargetHit ?? this.isTargetHit,
       status: status ?? this.status,
       targetHitPrice: targetHitPrice ?? this.targetHitPrice,
+      hitAt: hitAt ?? this.hitAt,
       formattedSymbol: formattedSymbol ?? this.formattedSymbol,
       tradeData: tradeData ?? this.tradeData,
       isWatchlistFlow: isWatchlistFlow ?? this.isWatchlistFlow,
@@ -1015,6 +1023,7 @@ List<ChatMessage> chatMessagesFromJson(Map<String, dynamic> json) {
         isSlHit: isSlHit,
         isTargetHit: isTargetHit,
         status: status,
+        hitAt: (p['hit_at'] ?? '').toString(),
         targetHitPrice: _targetHitPriceFromPayload(
           p,
           isSlHit: isSlHit,
