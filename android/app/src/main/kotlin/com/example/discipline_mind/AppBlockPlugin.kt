@@ -2,6 +2,11 @@ package com.discipline.mind
 
 import android.app.AppOpsManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -24,6 +29,16 @@ class AppBlockPlugin(private val activity: android.app.Activity) : MethodChannel
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val ctx = activity.applicationContext
         when (call.method) {
+            "installedBrokers" -> {
+                val packages = call.argument<List<String>>("packages").orEmpty()
+                thread(name = "broker-lookup") {
+                    try {
+                        result.success(installedBrokers(ctx.packageManager, packages))
+                    } catch (e: Exception) {
+                        result.error("BROKER_LOOKUP", "Unable to check installed apps", null)
+                    }
+                }
+            }
             "blockApp" -> {
                 val packageName = call.argument<String>("packageName")
                 if (packageName != null) {
@@ -185,4 +200,30 @@ class AppBlockPlugin(private val activity: android.app.Activity) : MethodChannel
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         activity.startActivityForResult(intent, 1237)
     }
+
+    // Query only the supplied catalog IDs, never the device's entire app list.
+    @Suppress("DEPRECATION")
+    private fun installedBrokers(pm: PackageManager, packages: List<String>) =
+        buildMap<String, Map<String, Any?>> {
+            for (id in packages) {
+                val app = try {
+                    pm.getApplicationInfo(id, 0)
+                } catch (_: PackageManager.NameNotFoundException) {
+                    continue
+                }
+                if (!app.enabled || app.packageName != id || pm.getLaunchIntentForPackage(id) == null) continue
+
+                val label = runCatching { app.loadLabel(pm).toString().trim() }.getOrNull()
+                val icon = runCatching {
+                    val drawable = app.loadIcon(pm).mutate()
+                    val bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+                    drawable.draw(Canvas(bitmap))
+                    val bytes = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+                    bytes.toByteArray()
+                }.getOrNull()
+                put(id, mapOf("label" to label, "icon" to icon))
+            }
+        }
 }

@@ -5,7 +5,6 @@ import '../../../../model/analyst_models.dart';
 import '../../widgets/setup_step_header.dart';
 import '../analyst_step_scaffold.dart';
 import '../analyst_theme.dart';
-import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_card.dart';
 import '../widgets/analyst_entrance.dart';
 import '../widgets/analyst_state_views.dart';
@@ -30,6 +29,8 @@ class AnalystSelectionView extends StatelessWidget {
 
   final SetupFlowStep? step;
   final List<Analyst> analysts;
+
+  /// Search stage — the list only ever holds matches for the typed query.
   final bool isSearch;
   final Set<int> subscribedAnalystIds;
 
@@ -56,69 +57,93 @@ class AnalystSelectionView extends StatelessWidget {
     // greyed out until one is dropped or another is added from settings.
     final slotsFull = subscribedAnalystIds.length >= subscriptionLimit;
 
+    Widget card(Analyst analyst) => AnalystCard(
+      key: ValueKey(analyst.id),
+      analyst: analyst,
+      subscribed: subscribedAnalystIds.contains(analyst.id),
+      paused: pausedAnalystIds.contains(analyst.id),
+      disabled: slotsFull && !subscribedAnalystIds.contains(analyst.id),
+      onTap: () => onOpenAnalyst(analyst),
+    );
+
+    final children = <Widget>[
+      if (isLoading && !hasAnalysts)
+        const AnalystLoadingView(message: 'Loading analysts…')
+      else if (noMatches)
+        const Column(
+          children: [
+            SizedBox(height: 18),
+            CircleAvatar(
+              radius: 26,
+              backgroundColor: AnalystTheme.surfaceStat,
+              child: Icon(
+                Icons.search_off_rounded,
+                color: AnalystTheme.purple,
+                size: 28,
+              ),
+            ),
+            SizedBox(height: 14),
+            Text('No analyst found', style: AnalystTheme.cardTitle),
+            SizedBox(height: 6),
+            Text(
+              'Try part of the name or check the SEBI number.',
+              textAlign: TextAlign.center,
+              style: AnalystTheme.screenSubtitle,
+            ),
+          ],
+        )
+      else if (!hasAnalysts)
+        AnalystErrorView(
+          message: errorMessage.isEmpty
+              ? 'No analysts are available right now.'
+              : errorMessage,
+          onRetry: onRetry,
+        )
+      else ...[
+        if (isSearch) ...[
+          _MatchHeader(count: analysts.length),
+          const SizedBox(height: 10),
+        ],
+        if (!isSearch) ...[
+          AnalystEntrance(
+            index: 0,
+            child: _SebiAssurance(subscriptionLimit: subscriptionLimit),
+          ),
+          const SizedBox(height: 14),
+          AnalystEntrance(index: 1, child: _ListHeader(count: analysts.length)),
+          const SizedBox(height: 10),
+        ],
+        for (var i = 0; i < analysts.length; i++)
+          if (isSearch)
+            card(analysts[i])
+          else
+            AnalystEntrance(index: i + 2, child: card(analysts[i])),
+        if (!isSearch)
+          AnalystEntrance(
+            index: analysts.length + 2,
+            child: _ListFooterHint(
+              slotsFull: slotsFull,
+              subscriptionLimit: subscriptionLimit,
+            ),
+          ),
+      ],
+    ];
+    if (isSearch) {
+      return ListView(
+        padding: const EdgeInsets.only(top: 18, bottom: 16),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: children,
+      );
+    }
     return AnalystStepScaffold(
       step: step,
       onBack: onBack,
-      title: isSearch ? 'Search Result' : 'Choose Your Analyst',
-      subtitle: isSearch
-          ? null
-          : 'Explore SEBI-registered analysts and find the one that '
-                'matches your style.',
-      // The cards are the call to action here; the profile carries the
-      // Subscribe and Next buttons.
-      footer: noMatches
-          ? AnalystPrimaryButton(label: 'Search Again', onTap: onBack)
-          : const SizedBox.shrink(),
-      children: [
-        if (isLoading && !hasAnalysts)
-          const AnalystLoadingView(message: 'Loading analysts…')
-        else if (noMatches)
-          const Text(
-            'No analyst found. Check the name or SEBI registration number.',
-            style: AnalystTheme.screenSubtitle,
-          )
-        else if (!hasAnalysts)
-          AnalystErrorView(
-            message: errorMessage.isEmpty
-                ? 'No analysts are available right now.'
-                : errorMessage,
-            onRetry: onRetry,
-          )
-        else ...[
-          if (!isSearch) ...[
-            AnalystEntrance(
-              index: 0,
-              child: _SebiAssurance(subscriptionLimit: subscriptionLimit),
-            ),
-            const SizedBox(height: 14),
-            AnalystEntrance(
-              index: 1,
-              child: _ListHeader(count: analysts.length),
-            ),
-            const SizedBox(height: 10),
-          ],
-          for (var i = 0; i < analysts.length; i++)
-            AnalystEntrance(
-              index: isSearch ? i : i + 2,
-              child: AnalystCard(
-                analyst: analysts[i],
-                subscribed: subscribedAnalystIds.contains(analysts[i].id),
-                paused: pausedAnalystIds.contains(analysts[i].id),
-                disabled:
-                    slotsFull && !subscribedAnalystIds.contains(analysts[i].id),
-                onTap: () => onOpenAnalyst(analysts[i]),
-              ),
-            ),
-          if (!isSearch)
-            AnalystEntrance(
-              index: analysts.length + 2,
-              child: _ListFooterHint(
-                slotsFull: slotsFull,
-                subscriptionLimit: subscriptionLimit,
-              ),
-            ),
-        ],
-      ],
+      title: 'Choose Your Analyst',
+      subtitle:
+          'Explore SEBI-registered analysts and find the one that '
+          'matches your style.',
+      footer: const SizedBox.shrink(),
+      children: children,
     );
   }
 }
@@ -178,6 +203,29 @@ class _SebiAssurance extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "N matches" above the search results, so the list has a clear start
+/// once the user has typed something.
+class _MatchHeader extends StatelessWidget {
+  const _MatchHeader({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        count == 1 ? '1 match' : '$count matches',
+        style: AnalystTheme.caption.copyWith(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: .2,
+        ),
       ),
     );
   }

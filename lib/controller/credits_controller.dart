@@ -730,6 +730,7 @@ class CreditsController extends GetxController {
         previousBalance: previousBalance,
         newBalance: newBalance,
         amountPaid: (order.amountPaise / 100).round(),
+        amountPaidPaise: order.amountPaise,
         package: selectedPackageOrNull,
       );
     }
@@ -871,6 +872,7 @@ class PurchaseResult {
     this.previousBalance = 0,
     this.newBalance = 0,
     this.amountPaid = 0,
+    this.amountPaidPaise,
     this.package,
     this.coinsExpected = 0,
     this.razorpayOrderId = '',
@@ -884,6 +886,7 @@ class PurchaseResult {
   final int previousBalance;
   final int newBalance;
   final int amountPaid;
+  final int? amountPaidPaise;
   final CreditPackage? package;
 
   /// Coins the order will credit once the capture webhook lands.
@@ -906,6 +909,7 @@ class PurchaseResult {
     required int previousBalance,
     required int newBalance,
     required int amountPaid,
+    int? amountPaidPaise,
     CreditPackage? package,
   }) => PurchaseResult._(
     outcome: PurchaseOutcome.success,
@@ -913,6 +917,7 @@ class PurchaseResult {
     previousBalance: previousBalance,
     newBalance: newBalance,
     amountPaid: amountPaid,
+    amountPaidPaise: amountPaidPaise,
     package: package,
   );
 

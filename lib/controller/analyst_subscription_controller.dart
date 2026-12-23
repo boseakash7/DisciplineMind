@@ -9,7 +9,6 @@ import 'credits_controller.dart';
 enum AnalystSubscriptionStage {
   discovery,
   search,
-  results,
 
   /// Pick an analyst from the directory.
   selection,
@@ -40,10 +39,14 @@ class AnalystSubscriptionController extends GetxController
     required this.userId,
     AnalystService? service,
     this.subscriptionLimit = maxActiveSubscriptions,
+    this.showMitcBeforePayment = true,
   }) : _service = service ?? AnalystService();
 
   /// Application user id, as carried by the setup flow.
   final String userId;
+
+  /// Local default until the backend supplies the order for this journey.
+  final bool showMitcBeforePayment;
 
   final AnalystService _service;
 
@@ -60,7 +63,8 @@ class AnalystSubscriptionController extends GetxController
 
   static const int subStepCount = 4;
 
-  // ------------------------------------------------------------- directory
+  // ---------------------------------------
+  //---------------------- directory
 
   final analysts = <Analyst>[].obs;
   final isLoadingAnalysts = false.obs;
@@ -93,10 +97,10 @@ class AnalystSubscriptionController extends GetxController
 
   final stage = AnalystSubscriptionStage.discovery.obs;
   final searchSelected = false.obs;
-  String searchQuery = '';
+  final searchQuery = ''.obs;
 
   List<Analyst> get searchResults {
-    final query = searchQuery.trim().toLowerCase();
+    final query = searchQuery.value.trim().toLowerCase();
     if (query.isEmpty) return const [];
     return analysts
         .where(
@@ -109,7 +113,7 @@ class AnalystSubscriptionController extends GetxController
 
   void openDiscovery() {
     searchSelected.value = false;
-    searchQuery = '';
+    searchQuery.value = '';
     stage.value = AnalystSubscriptionStage.discovery;
   }
 
@@ -117,12 +121,6 @@ class AnalystSubscriptionController extends GetxController
     stage.value = searchSelected.value
         ? AnalystSubscriptionStage.search
         : AnalystSubscriptionStage.selection;
-  }
-
-  void search(String query) {
-    if (query.trim().isEmpty) return;
-    searchQuery = query.trim();
-    stage.value = AnalystSubscriptionStage.results;
   }
 
   int? get _numericUserId => int.tryParse(userId.trim());
@@ -212,15 +210,14 @@ class AnalystSubscriptionController extends GetxController
     switch (stage.value) {
       case AnalystSubscriptionStage.discovery:
       case AnalystSubscriptionStage.search:
-      case AnalystSubscriptionStage.results:
       case AnalystSubscriptionStage.selection:
         return 0;
       case AnalystSubscriptionStage.profile:
         return 1;
       case AnalystSubscriptionStage.feeReview:
-        return 2;
+        return showMitcBeforePayment ? 3 : 2;
       case AnalystSubscriptionStage.terms:
-        return 3;
+        return showMitcBeforePayment ? 2 : 3;
       case AnalystSubscriptionStage.activated:
         return 4;
     }
@@ -334,9 +331,28 @@ class AnalystSubscriptionController extends GetxController
     await _ensureDetails(analyst);
   }
 
-  /// Opens the review from the profile, where the package was chosen.
-  Future<void> openFeeReview() async {
-    if (selectedPackage.value == null) return;
+  Future<void> beginSubscription() async {
+    if (stage.value != AnalystSubscriptionStage.profile ||
+        selectedPackage.value == null) {
+      return;
+    }
+    if (showMitcBeforePayment) {
+      stage.value = AnalystSubscriptionStage.terms;
+      return;
+    }
+    await _openFeeReview();
+  }
+
+  Future<void> acceptTerms() async {
+    if (stage.value != AnalystSubscriptionStage.terms) return;
+    if (showMitcBeforePayment) {
+      await _openFeeReview();
+    } else {
+      stage.value = AnalystSubscriptionStage.activated;
+    }
+  }
+
+  Future<void> _openFeeReview() async {
     stage.value = AnalystSubscriptionStage.feeReview;
     await refreshTokenBalance();
   }
@@ -357,23 +373,27 @@ class AnalystSubscriptionController extends GetxController
       case AnalystSubscriptionStage.discovery:
         return false;
       case AnalystSubscriptionStage.search:
+        searchQuery.value = '';
+        stage.value = AnalystSubscriptionStage.discovery;
+        return true;
       case AnalystSubscriptionStage.selection:
         stage.value = AnalystSubscriptionStage.discovery;
         return true;
-      case AnalystSubscriptionStage.results:
-        stage.value = AnalystSubscriptionStage.search;
-        return true;
       case AnalystSubscriptionStage.profile:
         stage.value = searchSelected.value
-            ? AnalystSubscriptionStage.results
+            ? AnalystSubscriptionStage.search
             : AnalystSubscriptionStage.selection;
         return true;
       case AnalystSubscriptionStage.terms:
-        stage.value = AnalystSubscriptionStage.feeReview;
+        // A completed payment must never be reopened from MITC.
+        if (showMitcBeforePayment) {
+          stage.value = AnalystSubscriptionStage.profile;
+        }
         return true;
       case AnalystSubscriptionStage.feeReview:
-        // The review is always a step out of the profile.
-        stage.value = AnalystSubscriptionStage.profile;
+        stage.value = showMitcBeforePayment
+            ? AnalystSubscriptionStage.terms
+            : AnalystSubscriptionStage.profile;
         return true;
       case AnalystSubscriptionStage.activated:
         // Already activated, so back returns to the directory instead of
@@ -389,6 +409,7 @@ class AnalystSubscriptionController extends GetxController
   /// Activates the selected package. Returns an error message to show, or
   /// null on success.
   Future<String?> confirmSubscription() async {
+    if (stage.value != AnalystSubscriptionStage.feeReview) return null;
     final analyst = selectedAnalyst.value;
     final package = selectedPackage.value;
     final id = _numericUserId;
@@ -427,7 +448,9 @@ class AnalystSubscriptionController extends GetxController
       // does not debit AI Tokens in this phase.
       _debitTokens(receipt.subscription.aiTokensRequired);
 
-      stage.value = AnalystSubscriptionStage.activated;
+      stage.value = showMitcBeforePayment
+          ? AnalystSubscriptionStage.activated
+          : AnalystSubscriptionStage.terms;
       return null;
     } finally {
       isProcessingPayment.value = false;

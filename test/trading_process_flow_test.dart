@@ -1,6 +1,7 @@
 import 'package:discipline_mind/controller/analyst_subscription_controller.dart';
 import 'package:discipline_mind/ui/main_home/trade_process.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
@@ -25,6 +26,16 @@ void useFakeAnalystEndpoints() {
 }
 
 void main() {
+  setUp(() {
+    const channel = MethodChannel('com.discipline_mind/app_block_manager');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'installedBrokers')
+            return {'com.zerodha.kite3': {}};
+          return null;
+        });
+  });
+
   testWidgets(
     'Setup keeps the analyst subscription when switching to custom rules',
     (tester) async {

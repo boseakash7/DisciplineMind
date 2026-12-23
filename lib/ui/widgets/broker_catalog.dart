@@ -5,6 +5,9 @@
 library;
 
 import 'dart:math' as math;
+
+import 'package:discipline_mind/services/native_app_block_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:discipline_mind/ui/widgets/app_motion.dart';
 
 import 'package:flutter/material.dart';
@@ -301,7 +304,7 @@ Widget brokerLogoWidget(BrokerItem item) {
 }
 
 /// Four-across broker picker, shared by setup and settings.
-class BrokerGrid extends StatelessWidget {
+class BrokerGrid extends StatefulWidget {
   const BrokerGrid({
     super.key,
     required this.brokers,
@@ -316,7 +319,90 @@ class BrokerGrid extends StatelessWidget {
   final int columns;
 
   @override
+  State<BrokerGrid> createState() => _BrokerGridState();
+}
+
+typedef _InstalledBroker = ({String? label, Uint8List? icon});
+
+class _BrokerGridState extends State<BrokerGrid> {
+  Future<Map<String, _InstalledBroker>>? _lookup;
+  AppLifecycleListener? _listener;
+
+  List<String> get _packages => widget.brokers
+      .map((item) => item.packageName)
+      .where((id) => id.isNotEmpty)
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _load();
+      _listener = AppLifecycleListener(onResume: _refresh);
+    }
+  }
+
+  void _load() {
+    _lookup = NativeAppBlockService().installedBrokers(_packages);
+  }
+
+  void _refresh() => setState(_load);
+
+  @override
+  void didUpdateWidget(BrokerGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_lookup != null &&
+        !listEquals(
+          oldWidget.brokers.map((item) => item.packageName).toList(),
+          widget.brokers.map((item) => item.packageName).toList(),
+        )) {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _listener?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_lookup == null) return _grid(widget.brokers);
+    return FutureBuilder<Map<String, _InstalledBroker>>(
+      future: _lookup,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final installed = snapshot.data;
+        final visible = widget.brokers
+            .where((item) => installed?.containsKey(item.packageName) ?? false)
+            .toList();
+        if (visible.isEmpty) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                snapshot.hasError
+                    ? 'Could not check installed trading apps.'
+                    : 'No supported trading apps are installed on this device.',
+                textAlign: TextAlign.center,
+              ),
+              TextButton(onPressed: _refresh, child: const Text('Check again')),
+            ],
+          );
+        }
+        return _grid(visible, installed);
+      },
+    );
+  }
+
+  Widget _grid(
+    List<BrokerItem> brokers, [
+    Map<String, _InstalledBroker>? installed,
+  ]) {
+    final columns = widget.columns;
     final rows = <Widget>[];
     for (var i = 0; i < brokers.length; i += columns) {
       final end = (i + columns) > brokers.length ? brokers.length : i + columns;
@@ -331,8 +417,11 @@ class BrokerGrid extends StatelessWidget {
                 child: j < chunk.length
                     ? BrokerGridTile(
                         item: chunk[j],
-                        selected: chunk[j].packageName == selectedPackageName,
-                        onTap: () => onSelected(chunk[j]),
+                        deviceLabel: installed?[chunk[j].packageName]?.label,
+                        deviceIcon: installed?[chunk[j].packageName]?.icon,
+                        selected:
+                            chunk[j].packageName == widget.selectedPackageName,
+                        onTap: () => widget.onSelected(chunk[j]),
                       )
                     : const SizedBox.shrink(),
               ),
@@ -352,11 +441,15 @@ class BrokerGridTile extends StatelessWidget {
   const BrokerGridTile({
     super.key,
     required this.item,
+    this.deviceLabel,
+    this.deviceIcon,
     required this.selected,
     required this.onTap,
   });
 
   final BrokerItem item;
+  final String? deviceLabel;
+  final Uint8List? deviceIcon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -390,10 +483,18 @@ class BrokerGridTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(width: 40, height: 40, child: brokerLogoWidget(item)),
+                SizedBox.square(
+                  dimension: 40,
+                  child: deviceIcon == null
+                      ? brokerLogoWidget(item)
+                      : Image.memory(
+                          deviceIcon!,
+                          errorBuilder: (_, _, _) => brokerLogoWidget(item),
+                        ),
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  item.name,
+                  deviceLabel ?? item.name,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

@@ -48,7 +48,7 @@ class SetupStepHeader extends StatelessWidget {
   });
 
   final SetupFlowStep step;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
   final Color accent;
   final String? fontFamily;
   final TextStyle? titleStyle;
@@ -65,15 +65,17 @@ class SetupStepHeader extends StatelessWidget {
             SizedBox(
               width: 30,
               height: 30,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                onPressed: onBack,
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 17,
-                  color: _ink,
-                ),
-              ),
+              child: onBack == null
+                  ? null
+                  : IconButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 17,
+                        color: _ink,
+                      ),
+                    ),
             ),
             Expanded(
               child: Text(

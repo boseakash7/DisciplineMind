@@ -94,11 +94,14 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
       AppToast.showToast('Please choose a subscription package');
       return;
     }
-    await _controller.openFeeReview();
+    await _controller.beginSubscription();
   }
 
   Future<void> _onReviewConfirm() async {
-    if (_controller.isProcessingPayment.value) return;
+    if (_controller.stage.value != AnalystSubscriptionStage.feeReview ||
+        _controller.isProcessingPayment.value) {
+      return;
+    }
 
     if (!_controller.hasEnoughTokens) {
       final purchase = await InsufficientTokensDialog.show(
@@ -111,24 +114,8 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
       return;
     }
 
-    _controller.stage.value = AnalystSubscriptionStage.terms;
-  }
-
-  Future<void> _onAcceptTerms() async {
-    if (_controller.stage.value != AnalystSubscriptionStage.terms ||
-        _controller.isProcessingPayment.value) {
-      return;
-    }
-    if (!_controller.hasEnoughTokens) {
-      _controller.stepBack();
-      await _onReviewConfirm();
-      return;
-    }
     final error = await _controller.confirmSubscription();
-    if (error != null) {
-      _controller.stepBack();
-      AppToast.showToast(error);
-    }
+    if (error != null) AppToast.showToast(error);
   }
 
   /// AI Tokens are the coins of the live wallet, so the top-up runs through
@@ -218,17 +205,11 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           onSelect: (search) => _controller.searchSelected.value = search,
           onNext: _controller.openDirectoryOrSearch,
         );
-      case AnalystSubscriptionStage.search:
-        return AnalystSearchView(
-          step: _step,
-          onBack: widget.onBack,
-          initialQuery: _controller.searchQuery,
-          onSearch: _controller.search,
-        );
       case AnalystSubscriptionStage.terms:
         if (analyst == null) return const SizedBox.shrink();
         return AnalystTermsView(
           step: _step,
+          paymentComplete: !_controller.showMitcBeforePayment,
           onBack: widget.onBack,
           analyst: analyst,
           pdfUrl:
@@ -237,16 +218,18 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
                   .firstWhereOrNull((item) => item.id == analyst.id)
                   ?.mitcUrl,
           busy: _controller.isProcessingPayment.value,
-          onAccept: _onAcceptTerms,
+          onAccept: _controller.acceptTerms,
         );
-      case AnalystSubscriptionStage.results:
+      case AnalystSubscriptionStage.search:
       case AnalystSubscriptionStage.selection:
         final isSearch =
-            _controller.stage.value == AnalystSubscriptionStage.results;
-        return AnalystSelectionView(
+            _controller.stage.value == AnalystSubscriptionStage.search;
+        final list = AnalystSelectionView(
           step: _step,
           isSearch: isSearch,
-          analysts: isSearch ? _controller.searchResults : _controller.analysts,
+          analysts: isSearch
+              ? _controller.searchResults
+              : _controller.analysts,
           subscribedAnalystIds: _controller.subscribedAnalystIds,
           pausedAnalystIds: _controller.pausedAnalystIds,
           subscriptionLimit: _controller.subscriptionLimit,
@@ -255,6 +238,15 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           onRetry: _controller.loadAnalysts,
           onOpenAnalyst: _onOpenAnalyst,
           onBack: widget.onBack,
+        );
+
+        if (!isSearch) return list;
+        return AnalystSearchView(
+          step: _step,
+          onBack: widget.onBack,
+          initialQuery: _controller.searchQuery.value,
+          onSearch: (text) => _controller.searchQuery.value = text,
+          results: list,
         );
 
       case AnalystSubscriptionStage.profile:

@@ -16,6 +16,7 @@ class AnalystTermsView extends StatefulWidget {
     required this.analyst,
     required this.pdfUrl,
     required this.busy,
+    this.paymentComplete = false,
     required this.onAccept,
   });
   final SetupFlowStep? step;
@@ -23,6 +24,7 @@ class AnalystTermsView extends StatefulWidget {
   final Analyst analyst;
   final String? pdfUrl;
   final bool busy;
+  final bool paymentComplete;
 
   @override
   State<AnalystTermsView> createState() => _AnalystTermsViewState();
@@ -60,7 +62,7 @@ class _AnalystTermsViewState extends State<AnalystTermsView> {
     final analyst = widget.analyst;
     return AnalystStepScaffold(
       step: widget.step,
-      onBack: widget.onBack,
+      onBack: widget.paymentComplete ? null : widget.onBack,
       footer: AnalystPrimaryButton(
         label: 'Accept & Continue',
         onTap: accepted ? widget.onAccept : null,
@@ -79,9 +81,11 @@ class _AnalystTermsViewState extends State<AnalystTermsView> {
           ),
         ),
         const SizedBox(height: 14),
-        const Center(
+        Center(
           child: Text(
-            'Please read and accept the MITC of the selected Research Analyst to proceed.',
+            widget.paymentComplete
+                ? 'Payment successful. Please read and accept the MITC to continue.'
+                : 'Please read and accept the MITC of the selected Research Analyst to proceed.',
             textAlign: TextAlign.center,
             style: AnalystTheme.screenSubtitle,
           ),

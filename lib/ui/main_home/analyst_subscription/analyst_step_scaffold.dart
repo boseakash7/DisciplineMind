@@ -25,7 +25,7 @@ class AnalystStepScaffold extends StatelessWidget {
   });
 
   final SetupFlowStep? step;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
   final String? title;
   final String? subtitle;
   final List<Widget> children;
@@ -52,21 +52,7 @@ class AnalystStepScaffold extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (step case final flowStep?)
-                      SetupStepHeader(
-                        step: flowStep,
-                        onBack: onBack,
-                        accent: AnalystTheme.purple,
-                        fontFamily: AnalystTheme.fontFamily,
-                        titleStyle: const TextStyle(
-                          fontFamily: AnalystTheme.fontFamily,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: AnalystTheme.ink,
-                        ),
-                      )
-                    else
-                      _PlainBackButton(onBack: onBack),
+                    AnalystStepHeader(step: step, onBack: onBack),
                     if (title != null) ...[
                       const SizedBox(height: 24),
                       Text(title!, style: AnalystTheme.screenTitle),
@@ -94,6 +80,38 @@ class AnalystStepScaffold extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+class AnalystStepHeader extends StatelessWidget {
+  const AnalystStepHeader({
+    super.key,
+    required this.step,
+    required this.onBack,
+  });
+
+  final SetupFlowStep? step;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    if (step case final flowStep?) {
+      return SetupStepHeader(
+        step: flowStep,
+        onBack: onBack,
+        accent: AnalystTheme.purple,
+        fontFamily: AnalystTheme.fontFamily,
+        titleStyle: const TextStyle(
+          fontFamily: AnalystTheme.fontFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          color: AnalystTheme.ink,
+        ),
+      );
+    }
+    return onBack == null
+        ? const SizedBox.shrink()
+        : _PlainBackButton(onBack: onBack!);
   }
 }
 

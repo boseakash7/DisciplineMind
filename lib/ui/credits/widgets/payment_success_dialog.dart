@@ -1,9 +1,10 @@
 import 'dart:math' as math;
-import 'package:discipline_mind/ui/widgets/app_motion.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../../common/credits_colors.dart';
 import '../../../controller/credits_controller.dart';
+import '../../widgets/app_motion.dart';
 
 Future<void> showPaymentSuccessDialog({
   required BuildContext context,
@@ -12,212 +13,281 @@ Future<void> showPaymentSuccessDialog({
   return showAppDialog<void>(
     context: context,
     barrierDismissible: false,
-    barrierColor: const Color(0xCC2A2A2A),
+    barrierColor: const Color(0x990F1024),
     builder: (_) => PaymentSuccessDialog(result: result),
   );
 }
 
 class PaymentSuccessDialog extends StatelessWidget {
-  final PurchaseResult result;
-
   const PaymentSuccessDialog({super.key, required this.result});
 
-  static const _checkBg = Color(0xFFE8F5E9);
-  static const _checkColor = Color(0xFF2E7D32);
-  static const _balanceGreen = Color(0xFF2E7D32);
-  static const _titleColor = Color(0xFF111827);
-  static const _bodyColor = Color(0xFF4B5563);
-  static const _mutedColor = Color(0xFF9CA3AF);
-  static const _dividerColor = Color(0xFFE5E7EB);
-  static const _buttonGradient = LinearGradient(
-    colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-  );
+  final PurchaseResult result;
+
+  String get _paid {
+    final paise = result.amountPaidPaise ?? result.amountPaid * 100;
+    final rupees = CreditsController.formatCreditsPlain(paise ~/ 100);
+    final fraction = paise % 100;
+    return fraction == 0
+        ? '\u20B9$rupees'
+        : '\u20B9$rupees.${fraction.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final added = CreditsController.formatCreditsPlain(result.creditsAdded);
-    final prev = CreditsController.formatCreditsPlain(result.previousBalance);
     final next = CreditsController.formatCreditsPlain(result.newBalance);
+    final duration = AppMotion.duration(
+      context,
+      const Duration(milliseconds: 1350),
+    );
 
     return Dialog(
       backgroundColor: Colors.white,
       elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      constraints: const BoxConstraints(maxWidth: 390),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 96,
-              width: 120,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  ..._confetti(),
-                  Container(
-                    width: 68,
-                    height: 68,
-                    decoration: const BoxDecoration(
-                      color: _checkBg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.check_rounded,
-                      color: _checkColor,
-                      size: 36,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      child: SingleChildScrollView(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFDDF9F0), Colors.white],
+              stops: [0, .46],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: duration,
+                  builder: (_, progress, _) => CustomPaint(
+                    size: const Size.fromHeight(134),
+                    painter: _SuccessSeal(progress),
+                  ),
+                ),
+                const Text(
+                  'Payment successful',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFF047456),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: duration,
+                  curve: const Interval(.14, .54, curve: Curves.easeOutCubic),
+                  builder: (_, t, child) => Transform.translate(
+                    offset: Offset(0, 10 * (1 - t)),
+                    child: Opacity(opacity: t, child: child),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset(
+                          'assets/ai_token_coin.png',
+                          width: 40,
+                          height: 36,
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                        ),
+                        const SizedBox(width: 9),
+                        Text(
+                          '+$added AI Credits',
+                          semanticsLabel: '$added AI Credits added',
+                          style: const TextStyle(
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.8,
+                            color: CreditsColors.textPrimary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 26),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: CreditsColors.scaffoldBg,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        _ReceiptLine('Amount paid', Text(_paid)),
+                        const Divider(height: 28, color: CreditsColors.border),
+                        _ReceiptLine(
+                          'Balance',
+                          TweenAnimationBuilder<int>(
+                            tween: IntTween(
+                              begin: result.previousBalance,
+                              end: result.newBalance,
+                            ),
+                            duration: duration,
+                            curve: const Interval(
+                              .46,
+                              .96,
+                              curve: Curves.easeOutCubic,
+                            ),
+                            builder: (_, balance, _) => Text(
+                              '${CreditsController.formatCreditsPlain(balance)} Credits',
+                              semanticsLabel: '$next Credits',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    backgroundColor: CreditsColors.purple,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Done'),
+                ),
+              ],
             ),
-            const SizedBox(height: 18),
-            const Text(
-              'Payment Successful!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: _titleColor,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '$added AI Credits added successfully\nto your account.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.45,
-                fontWeight: FontWeight.w500,
-                color: _bodyColor,
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Divider(height: 1, thickness: 1, color: _dividerColor),
-            const SizedBox(height: 20),
-            const Text(
-              'Updated Balance',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: _titleColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '$next Credits',
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                color: _balanceGreen,
-                height: 1.1,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '($prev + $added)',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: _mutedColor,
-              ),
-            ),
-            const SizedBox(height: 26),
-            _GreatButton(onPressed: () => Navigator.of(context).pop()),
-          ],
+          ),
         ),
       ),
     );
   }
-
-  List<Widget> _confetti() {
-    // Soft confetti matching the success screenshot (dots + diamonds).
-    const pieces = <_ConfettiPiece>[
-      _ConfettiPiece(Offset(-42, -18), Color(0xFFC4B5FD), 5, false),
-      _ConfettiPiece(Offset(-28, -34), Color(0xFFF9A8D4), 4, true),
-      _ConfettiPiece(Offset(-10, -40), Color(0xFF5EEAD4), 5, false),
-      _ConfettiPiece(Offset(14, -38), Color(0xFFFCD34D), 4, true),
-      _ConfettiPiece(Offset(36, -28), Color(0xFFA78BFA), 5, false),
-      _ConfettiPiece(Offset(44, -8), Color(0xFFD1D5DB), 4, true),
-      _ConfettiPiece(Offset(40, 18), Color(0xFFF9A8D4), 4, false),
-      _ConfettiPiece(Offset(28, 34), Color(0xFF5EEAD4), 5, true),
-      _ConfettiPiece(Offset(-36, 22), Color(0xFFFCD34D), 4, false),
-      _ConfettiPiece(Offset(-46, 4), Color(0xFFA78BFA), 4, true),
-      _ConfettiPiece(Offset(0, 42), Color(0xFFD1D5DB), 3, false),
-      _ConfettiPiece(Offset(-18, 36), Color(0xFFC4B5FD), 4, true),
-    ];
-
-    return pieces.map((p) {
-      return Transform.translate(
-        offset: p.offset,
-        child: Transform.rotate(
-          angle: p.isDiamond ? math.pi / 4 : 0,
-          child: Container(
-            width: p.size,
-            height: p.size,
-            decoration: BoxDecoration(
-              color: p.color,
-              borderRadius: BorderRadius.circular(p.isDiamond ? 1.5 : p.size),
-            ),
-          ),
-        ),
-      );
-    }).toList();
-  }
 }
 
-class _ConfettiPiece {
-  final Offset offset;
-  final Color color;
-  final double size;
-  final bool isDiamond;
-
-  const _ConfettiPiece(this.offset, this.color, this.size, this.isDiamond);
-}
-
-class _GreatButton extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const _GreatButton({required this.onPressed});
+class _ReceiptLine extends StatelessWidget {
+  const _ReceiptLine(this.label, this.value);
+  final String label;
+  final Widget value;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(28),
-        child: Ink(
-          height: 52,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            gradient: PaymentSuccessDialog._buttonGradient,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF7C3AED).withValues(alpha: 0.28),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: Color(0xFF545769), fontSize: 14),
           ),
-          child: const Center(
-            child: Text(
-              'Great!',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+          DefaultTextStyle.merge(
+            style: const TextStyle(
+              color: CreditsColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
+            child: value,
           ),
-        ),
+        ],
       ),
     );
   }
+}
+
+/// Draw the ring, fill it, then trace the check in one continuous stroke.
+class _SuccessSeal extends CustomPainter {
+  const _SuccessSeal(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    canvas.translate(center.dx, center.dy);
+    final ring = const Interval(
+      0,
+      .32,
+      curve: Curves.easeOutCubic,
+    ).transform(progress);
+    final fill = const Interval(
+      .16,
+      .42,
+      curve: Curves.easeOutBack,
+    ).transform(progress);
+    final tick = const Interval(
+      .25,
+      .51,
+      curve: Curves.easeInOut,
+    ).transform(progress);
+    final burst = const Interval(.41, 1).transform(progress);
+    final paint = Paint()..color = const Color(0xFFD0F6E9);
+    canvas.drawCircle(Offset.zero, 47, paint);
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 3
+      ..color = const Color(0xFF0CB882);
+    const disc = Rect.fromLTWH(-38, -38, 76, 76);
+    canvas.drawArc(disc, -math.pi / 2, math.pi * 2 * ring, false, paint);
+    paint
+      ..style = PaintingStyle.fill
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF18C995), Color(0xFF00865D)],
+      ).createShader(disc);
+    canvas.drawCircle(Offset.zero, 40 * fill, paint);
+    paint
+      ..shader = null
+      ..style = PaintingStyle.stroke
+      ..color = Colors.white
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 6;
+    if (tick == 0) return;
+    final path = Path()
+      ..moveTo(-17, 0)
+      ..lineTo(-5, 12)
+      ..lineTo(18, -12);
+    final metric = path.computeMetrics().first;
+    canvas.drawPath(metric.extractPath(0, tick * metric.length), paint);
+
+    if (burst == 0 || burst == 1) return;
+    final spread = Curves.easeOutCubic.transform(burst);
+    const colors = [Color(0xFF10B981), Color(0xFF9672FF), Color(0xFFF5AB24)];
+    for (var i = 0; i < 12; i++) {
+      final angle = (i + .5) * math.pi / 6;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final start = direction * 43;
+      final end = Offset(
+        direction.dx * math.min(112.0, center.dx - 6),
+        direction.dy * 62,
+      );
+      final point = Offset.lerp(start, end, spread)!;
+      paint
+        ..color = colors[i % colors.length].withValues(alpha: 1 - burst * burst)
+        ..strokeWidth = 3;
+      canvas.drawLine(point, point + direction * (i.isEven ? 7 : 2), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SuccessSeal oldDelegate) =>
+      progress != oldDelegate.progress;
 }

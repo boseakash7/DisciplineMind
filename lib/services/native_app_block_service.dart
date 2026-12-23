@@ -14,6 +14,24 @@ class NativeAppBlockService {
     'com.discipline_mind/app_blocking_overlay',
   );
 
+  /// Only installed, launchable entries from the supplied broker catalog.
+  Future<Map<String, ({String? label, Uint8List? icon})>> installedBrokers(
+    List<String> packages,
+  ) async {
+    final apps = await _channel.invokeMapMethod<String, Map>(
+      'installedBrokers',
+      {'packages': packages},
+    );
+    if (apps == null) throw StateError('Missing broker lookup result');
+    return apps.map((id, app) {
+      final label = (app['label'] as String?)?.trim();
+      return MapEntry(id, (
+        label: label == null || label.isEmpty || label == id ? null : label,
+        icon: app['icon'] as Uint8List?,
+      ));
+    });
+  }
+
   /// Block an app by package name.
   Future<bool> blockApp(String packageName) async {
     if (!Platform.isAndroid) return false;
