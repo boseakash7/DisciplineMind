@@ -662,8 +662,11 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   late String _entryTime;
   late String _brokingApp;
 
-  final List<String> _segments = ['Options', 'Futures'];
+  final List<String> _segments = ['Equity', 'Options', 'Futures'];
   final List<String> _setupTypes = ['Zeno AI Signals', 'Own Setup'];
+  static const _optionTypes = ['Option Buying', 'Option Selling'];
+  List<String> get _instrumentChoices =>
+      _optionTypes.contains(_instrument) ? _optionTypes : _instruments;
   final List<String> _instruments = ['Nifty 50', 'BankNifty', 'Sensex'];
   final List<String> _tradesOptions = ['1', '2'];
 
@@ -686,7 +689,11 @@ class _EditProcessModalState extends State<_EditProcessModal> {
 
     // Segment matching
     final pSeg = p.tradingSegment.toLowerCase();
-    _segment = pSeg.contains('option') ? 'Options' : 'Futures';
+    _segment = pSeg.contains('equity')
+        ? 'Equity'
+        : pSeg.contains('option')
+        ? 'Options'
+        : 'Futures';
 
     // Setup Type matching
     final pSetup = p.tradingSetupType.toLowerCase();
@@ -694,7 +701,12 @@ class _EditProcessModalState extends State<_EditProcessModal> {
 
     // Instrument matching
     final pInst = p.instrument.trim();
-    if (pInst.toLowerCase().contains('bank')) {
+    final savedOption = _optionTypes.firstWhereOrNull(
+      (type) => type.toLowerCase() == pInst.toLowerCase(),
+    );
+    if (_segment == 'Options' && savedOption != null) {
+      _instrument = savedOption;
+    } else if (pInst.toLowerCase().contains('bank')) {
       _instrument = 'BankNifty';
     } else if (pInst.toLowerCase().contains('sensex')) {
       _instrument = 'Sensex';
@@ -898,7 +910,7 @@ class _EditProcessModalState extends State<_EditProcessModal> {
               ),
               const SizedBox(height: 18),
 
-              // 1. Trading Segment (Options / Futures)
+              // 1. Trading Segment
               _buildLabel('Trading Segment', secondaryTextColor),
               const SizedBox(height: 8),
               Row(
@@ -911,7 +923,13 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                         left: seg == _segments.last ? 8 : 0,
                       ),
                       child: InkWell(
-                        onTap: () => setState(() => _segment = seg),
+                        onTap: () => setState(() {
+                          if (seg != 'Options' &&
+                              _optionTypes.contains(_instrument)) {
+                            _instrument = _instruments.first;
+                          }
+                          _segment = seg;
+                        }),
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           height: 44,
@@ -998,11 +1016,16 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                 ),
               const SizedBox(height: 16),
 
-              // 2. Select Instrument (Nifty 50, BankNifty, Sensex)
-              _buildLabel('Select Instrument', secondaryTextColor),
+              // 2. Instrument or options trading type
+              _buildLabel(
+                _optionTypes.contains(_instrument)
+                    ? 'Options Trading'
+                    : 'Select Instrument',
+                secondaryTextColor,
+              ),
               const SizedBox(height: 8),
               Row(
-                children: _instruments.map((inst) {
+                children: _instrumentChoices.map((inst) {
                   final selected = _instrument == inst;
                   return Expanded(
                     child: Padding(

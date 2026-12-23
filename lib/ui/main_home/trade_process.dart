@@ -13,6 +13,7 @@ import 'package:discipline_mind/services/trading_apps_service.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/services/app_url_launcher.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscription_step.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/widgets/setup_choice_card.dart';
 import 'package:discipline_mind/ui/main_home/widgets/process_completed_screen.dart';
 import 'package:discipline_mind/ui/main_home/widgets/setup_step_header.dart';
 import 'package:discipline_mind/ui/widgets/app_toast.dart';
@@ -439,9 +440,9 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
     if (previous == _capitalPage && _skipCapitalPage) previous = _analystPage;
 
-    // Re-entering the analyst step always lands on the directory.
+    // Re-entering the analyst step always starts with analyst discovery.
     if (previous == _analystPage) {
-      _analystSubscription.showDirectory();
+      _analystSubscription.openDiscovery();
     }
 
     setState(() {
@@ -700,43 +701,87 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   // ============================================================
 
   Widget _step1Screen() {
-    return _normalStep(
+    Widget segment(String name, String description, IconData icon) =>
+        SetupChoiceCard(
+          title: name == 'Equity' ? 'Equity [Stocks]' : name,
+          subtitle: description,
+          icon: icon,
+          selected: tradingSegment == name,
+          onTap: () => setState(() {
+            if ((tradingSegment == 'Options') != (name == 'Options')) {
+              instrument = null;
+            }
+            tradingSegment = name;
+          }),
+        );
+
+    return _referenceStep(
       step: _segmentPage,
       title: 'Trading Segment',
-      subtitle: 'Choose how you want to trade',
+      subtitle: 'Select the segment you want to trade in.',
       onNext: () {
         if (tradingSegment == null) {
-          AppToast.showToast(
-            'Please select a trading segment (Options or Futures)',
-          );
+          AppToast.showToast('Please select a trading segment');
           return;
         }
         nextPage();
       },
       content: [
-        _largeOptionCard(
-          title: 'Options',
-          subtitle: 'Trade with defined risk',
-          icon: Icons.bar_chart_rounded,
-          selected: tradingSegment == 'Options',
-          onTap: () => setState(() => tradingSegment = 'Options'),
+        segment(
+          'Equity',
+          'Trade shares of listed companies.',
+          Icons.candlestick_chart_rounded,
         ),
-        _largeOptionCard(
-          title: 'Futures',
-          subtitle: 'Trade with lower margin',
-          icon: Icons.link_rounded,
-          selected: tradingSegment == 'Futures',
-          onTap: () => setState(() => tradingSegment = 'Futures'),
+        segment(
+          'Options',
+          'Trade options through buying or selling.',
+          Icons.multiline_chart_rounded,
+        ),
+        segment(
+          'Futures',
+          'Trade futures contracts on indices or stocks.',
+          Icons.layers_outlined,
         ),
       ],
     );
   }
 
-  // ============================================================
-  // STEP 2
-  // ============================================================
-
   Widget _step2Screen() {
+    if (tradingSegment == 'Options') {
+      Widget option(String name, String description, IconData icon) =>
+          SetupChoiceCard(
+            title: name,
+            subtitle: description,
+            icon: icon,
+            selected: instrument == name,
+            onTap: () => setState(() => instrument = name),
+          );
+
+      return _referenceStep(
+        step: _instrumentPage,
+        title: 'Options Trading',
+        subtitle: 'Choose how you want to trade options.',
+        onNext: () {
+          if (instrument == null) {
+            AppToast.showToast('Please choose how to trade options');
+            return;
+          }
+          nextPage();
+        },
+        content: [
+          option(
+            'Option Buying',
+            'Buy call and put options with defined premium risk.',
+            Icons.trending_up_rounded,
+          ),
+          option(
+            'Option Selling',
+            'Sell options with risk-management rules.',
+            Icons.trending_down_rounded,
+          ),
+        ],
+      );
+    }
     return _normalStep(
       step: _instrumentPage,
       title: 'Select Instrument',
@@ -787,7 +832,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     end: Alignment.centerRight,
   );
 
-  /// Presentation shared only by the two screens from the supplied references.
+  /// Shared layout for the setup pages with a gradient Next button.
   Widget _referenceStep({
     required int step,
     required String title,
@@ -797,6 +842,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     bool stickyNext = false,
     VoidCallback? onNext,
   }) {
+    final isChoice = step == _segmentPage || step == _instrumentPage;
     return Theme(
       data: Theme.of(context).copyWith(
         textTheme: Theme.of(context).textTheme.apply(fontFamily: 'Roboto'),
@@ -834,7 +880,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
             ];
 
             final nextButton = Container(
-              height: capital ? 48 : 44,
+              height: capital || isChoice ? 48 : 44,
               decoration: BoxDecoration(
                 gradient: _referenceGradient,
                 borderRadius: BorderRadius.circular(9),
@@ -3257,83 +3303,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         fontSize: reference ? 16 : _Type.sectionTitle,
         fontWeight: reference ? FontWeight.w500 : FontWeight.w700,
         color: ink,
-      ),
-    );
-  }
-
-  Widget _largeOptionCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 76),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFBF8FF) : Colors.white,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: selected ? purple : border,
-            width: selected ? 1.2 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 43,
-              height: 43,
-              decoration: BoxDecoration(
-                gradient: selected ? primaryGradient : null,
-                color: selected ? null : const Color(0xFFF0ECFF),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                icon,
-                color: selected ? Colors.white : purple,
-                size: 23,
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: _Type.cardTitle,
-                      fontWeight: FontWeight.w800,
-                      color: ink,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: _Type.caption,
-                      color: grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: selected ? purple : const Color(0xFF888692),
-              size: 19,
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -7,6 +7,10 @@ import 'credits_controller.dart';
 
 /// Screens of the analyst step, in the order the user walks through them.
 enum AnalystSubscriptionStage {
+  discovery,
+  search,
+  results,
+
   /// Pick an analyst from the directory.
   selection,
 
@@ -15,6 +19,8 @@ enum AnalystSubscriptionStage {
 
   /// Advisory fee + platform fee breakdown before activating.
   feeReview,
+
+  terms,
 
   /// Subscription activated.
   activated,
@@ -52,7 +58,7 @@ class AnalystSubscriptionController extends GetxController
   /// Stand-in balance used only until the live coin wallet is loaded.
   static const int _openingTokenBalance = 180;
 
-  static const int subStepCount = 3;
+  static const int subStepCount = 4;
 
   // ------------------------------------------------------------- directory
 
@@ -85,7 +91,39 @@ class AnalystSubscriptionController extends GetxController
 
   // ------------------------------------------------------------------ stage
 
-  final stage = AnalystSubscriptionStage.selection.obs;
+  final stage = AnalystSubscriptionStage.discovery.obs;
+  final searchSelected = false.obs;
+  String searchQuery = '';
+
+  List<Analyst> get searchResults {
+    final query = searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return const [];
+    return analysts
+        .where(
+          (analyst) =>
+              analyst.name.toLowerCase().contains(query) ||
+              analyst.sebiRegistrationNo.toLowerCase().contains(query),
+        )
+        .toList();
+  }
+
+  void openDiscovery() {
+    searchSelected.value = false;
+    searchQuery = '';
+    stage.value = AnalystSubscriptionStage.discovery;
+  }
+
+  void openDirectoryOrSearch() {
+    stage.value = searchSelected.value
+        ? AnalystSubscriptionStage.search
+        : AnalystSubscriptionStage.selection;
+  }
+
+  void search(String query) {
+    if (query.trim().isEmpty) return;
+    searchQuery = query.trim();
+    stage.value = AnalystSubscriptionStage.results;
+  }
 
   int? get _numericUserId => int.tryParse(userId.trim());
 
@@ -168,18 +206,23 @@ class AnalystSubscriptionController extends GetxController
       if (!item.isFollowing) item.analystId,
   };
 
-  /// Sub-step shown in the header: 0 on the directory, 1-3 inside the
+  /// Sub-step shown in the header: 0 on the directory, 1-4 inside the
   /// subscription journey.
   int get subStep {
     switch (stage.value) {
+      case AnalystSubscriptionStage.discovery:
+      case AnalystSubscriptionStage.search:
+      case AnalystSubscriptionStage.results:
       case AnalystSubscriptionStage.selection:
         return 0;
       case AnalystSubscriptionStage.profile:
         return 1;
       case AnalystSubscriptionStage.feeReview:
         return 2;
-      case AnalystSubscriptionStage.activated:
+      case AnalystSubscriptionStage.terms:
         return 3;
+      case AnalystSubscriptionStage.activated:
+        return 4;
     }
   }
 
@@ -305,20 +348,28 @@ class AnalystSubscriptionController extends GetxController
     await loadDetails(analyst.id);
   }
 
-  /// Returns the step to the analyst directory, e.g. when the user walks
-  /// back into this step from a later one.
-  void showDirectory() => stage.value = AnalystSubscriptionStage.selection;
-
   /// Returns false when the step is already at its first screen, so the host
   /// flow can move back to the previous setup step.
   bool stepBack() {
     if (isProcessingPayment.value) return true;
 
     switch (stage.value) {
-      case AnalystSubscriptionStage.selection:
+      case AnalystSubscriptionStage.discovery:
         return false;
+      case AnalystSubscriptionStage.search:
+      case AnalystSubscriptionStage.selection:
+        stage.value = AnalystSubscriptionStage.discovery;
+        return true;
+      case AnalystSubscriptionStage.results:
+        stage.value = AnalystSubscriptionStage.search;
+        return true;
       case AnalystSubscriptionStage.profile:
-        stage.value = AnalystSubscriptionStage.selection;
+        stage.value = searchSelected.value
+            ? AnalystSubscriptionStage.results
+            : AnalystSubscriptionStage.selection;
+        return true;
+      case AnalystSubscriptionStage.terms:
+        stage.value = AnalystSubscriptionStage.feeReview;
         return true;
       case AnalystSubscriptionStage.feeReview:
         // The review is always a step out of the profile.
@@ -327,6 +378,7 @@ class AnalystSubscriptionController extends GetxController
       case AnalystSubscriptionStage.activated:
         // Already activated, so back returns to the directory instead of
         // unwinding the subscription.
+        searchSelected.value = false;
         stage.value = AnalystSubscriptionStage.selection;
         return true;
     }

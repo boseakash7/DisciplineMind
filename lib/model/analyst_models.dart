@@ -70,6 +70,7 @@ class Analyst {
     required this.experienceYears,
     required this.researchFocus,
     required this.currency,
+    this.mitcUrl,
     this.profileImage,
     this.startingPrice,
     this.renewalPrice,
@@ -91,6 +92,7 @@ class Analyst {
       currency: _asString(json['currency']).isEmpty
           ? 'INR'
           : _asString(json['currency']),
+      mitcUrl: _asStringOrNull(json['mitc_pdf_url'] ?? json['mitc_url']),
       profileImage: _asStringOrNull(json['profile_image']),
       startingPrice: _asIntOrNull(json['starting_price']),
       renewalPrice:
@@ -113,6 +115,7 @@ class Analyst {
   final String currency;
 
   /// Absolute image URL, or null while the analyst has no portrait.
+  final String? mitcUrl;
   final String? profileImage;
 
   /// Cheapest package price; only present in the list response. This is the

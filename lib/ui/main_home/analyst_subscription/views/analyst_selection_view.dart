@@ -5,6 +5,7 @@ import '../../../../model/analyst_models.dart';
 import '../../widgets/setup_step_header.dart';
 import '../analyst_step_scaffold.dart';
 import '../analyst_theme.dart';
+import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_card.dart';
 import '../widgets/analyst_entrance.dart';
 import '../widgets/analyst_state_views.dart';
@@ -16,6 +17,7 @@ class AnalystSelectionView extends StatelessWidget {
     super.key,
     required this.step,
     required this.analysts,
+    this.isSearch = false,
     required this.subscribedAnalystIds,
     required this.subscriptionLimit,
     this.pausedAnalystIds = const <int>{},
@@ -28,6 +30,7 @@ class AnalystSelectionView extends StatelessWidget {
 
   final SetupFlowStep? step;
   final List<Analyst> analysts;
+  final bool isSearch;
   final Set<int> subscribedAnalystIds;
 
   /// Subscribed analysts the user has unfollowed, so their rows say that
@@ -47,6 +50,8 @@ class AnalystSelectionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasAnalysts = analysts.isNotEmpty;
+    final noMatches =
+        isSearch && !isLoading && !hasAnalysts && errorMessage.isEmpty;
     // Every slot is taken, so the analysts the user does not follow are
     // greyed out until one is dropped or another is added from settings.
     final slotsFull = subscribedAnalystIds.length >= subscriptionLimit;
@@ -54,16 +59,24 @@ class AnalystSelectionView extends StatelessWidget {
     return AnalystStepScaffold(
       step: step,
       onBack: onBack,
-      title: 'Choose Your Analyst',
-      subtitle:
-          'Explore SEBI-registered analysts and find the one that '
-          'matches your style.',
+      title: isSearch ? 'Search Result' : 'Choose Your Analyst',
+      subtitle: isSearch
+          ? null
+          : 'Explore SEBI-registered analysts and find the one that '
+                'matches your style.',
       // The cards are the call to action here; the profile carries the
       // Subscribe and Next buttons.
-      footer: const SizedBox.shrink(),
+      footer: noMatches
+          ? AnalystPrimaryButton(label: 'Search Again', onTap: onBack)
+          : const SizedBox.shrink(),
       children: [
         if (isLoading && !hasAnalysts)
           const AnalystLoadingView(message: 'Loading analysts…')
+        else if (noMatches)
+          const Text(
+            'No analyst found. Check the name or SEBI registration number.',
+            style: AnalystTheme.screenSubtitle,
+          )
         else if (!hasAnalysts)
           AnalystErrorView(
             message: errorMessage.isEmpty
@@ -72,16 +85,21 @@ class AnalystSelectionView extends StatelessWidget {
             onRetry: onRetry,
           )
         else ...[
-          AnalystEntrance(
-            index: 0,
-            child: _SebiAssurance(subscriptionLimit: subscriptionLimit),
-          ),
-          const SizedBox(height: 14),
-          AnalystEntrance(index: 1, child: _ListHeader(count: analysts.length)),
-          const SizedBox(height: 10),
+          if (!isSearch) ...[
+            AnalystEntrance(
+              index: 0,
+              child: _SebiAssurance(subscriptionLimit: subscriptionLimit),
+            ),
+            const SizedBox(height: 14),
+            AnalystEntrance(
+              index: 1,
+              child: _ListHeader(count: analysts.length),
+            ),
+            const SizedBox(height: 10),
+          ],
           for (var i = 0; i < analysts.length; i++)
             AnalystEntrance(
-              index: i + 2,
+              index: isSearch ? i : i + 2,
               child: AnalystCard(
                 analyst: analysts[i],
                 subscribed: subscribedAnalystIds.contains(analysts[i].id),
@@ -91,13 +109,14 @@ class AnalystSelectionView extends StatelessWidget {
                 onTap: () => onOpenAnalyst(analysts[i]),
               ),
             ),
-          AnalystEntrance(
-            index: analysts.length + 2,
-            child: _ListFooterHint(
-              slotsFull: slotsFull,
-              subscriptionLimit: subscriptionLimit,
+          if (!isSearch)
+            AnalystEntrance(
+              index: analysts.length + 2,
+              child: _ListFooterHint(
+                slotsFull: slotsFull,
+                subscriptionLimit: subscriptionLimit,
+              ),
             ),
-          ),
         ],
       ],
     );

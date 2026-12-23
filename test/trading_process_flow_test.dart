@@ -25,68 +25,63 @@ void useFakeAnalystEndpoints() {
 }
 
 void main() {
-  testWidgets('Setup branches preserve capital and custom rules', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    useFakeAnalystEndpoints();
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: TradingProcessScreen(userId: _userId, skipWelcome: true),
-      ),
-    );
-    Future<void> next() async {
-      await tester.ensureVisible(find.text('Next'));
-      await tester.tap(find.text('Next').hitTestable());
-      await tester.pumpAndSettle();
-    }
-
-    await tester.tap(find.text('Options'));
-    await next();
-    await tester.tap(find.text('Nifty 50'));
-    await next();
-    expect(find.text('Step 3 of 7'), findsNothing);
-    expect(find.text('Step 3 of 8'), findsOneWidget);
-    expect(find.textContaining('Coming Soon'), findsNothing);
-    await next();
-
-    // Step 4 — an analyst subscription is required before the flow moves on.
-    expect(find.text('Step 4 of 8'), findsOneWidget);
-    await completeAnalystSubscription(tester);
-
-    expect(find.text('Step 5 of 8'), findsOneWidget);
-    expect(find.text('Risk Management'), findsOneWidget);
-    await tester.tap(find.byType(TextField));
-    await tester.pump();
-    await tester.enterText(find.byType(TextField), '20000');
-    await tester.pump();
-    expect(find.text('\u20b9400'), findsOneWidget);
-    await next();
-    expect(find.text('Step 6 of 8'), findsOneWidget);
-
-    // Broker -> Capital -> Analyst -> Setup selection.
-    for (var back = 0; back < 3; back++) {
-      await tester.tap(
-        find.byIcon(Icons.arrow_back_ios_new_rounded).hitTestable(),
+  testWidgets(
+    'Setup keeps the analyst subscription when switching to custom rules',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      useFakeAnalystEndpoints();
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: TradingProcessScreen(userId: _userId, skipWelcome: true),
+        ),
       );
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('Create My Own Setup'));
-    await next();
+      Future<void> next() async {
+        await tester.ensureVisible(find.text('Next'));
+        await tester.tap(find.text('Next').hitTestable());
+        await tester.pumpAndSettle();
+      }
 
-    // The analyst step is already satisfied: the subscribed analyst opens
-    // its profile, where Next passes straight through.
-    expect(find.text('Step 4 of 8'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Pro Trader Analysis'));
-    await next();
+      for (final segment in ['Equity [Stocks]', 'Futures']) {
+        await tapAndSettle(tester, find.text(segment));
+        await next();
+        expect(find.text('Select Instrument'), findsOneWidget);
+        await tapAndSettle(tester, find.text('Nifty 50'));
+        await tapAndSettle(
+          tester,
+          find.byIcon(Icons.arrow_back_ios_new_rounded),
+        );
+      }
+      await tapAndSettle(tester, find.text('Options'));
+      await next();
+      expect(find.text('Options Trading'), findsOneWidget);
+      expect(find.text('Nifty 50'), findsNothing);
+      await tapAndSettle(tester, find.text('Option Selling'));
+      await next();
+      expect(find.text('Step 3 of 7'), findsOneWidget);
+      await next();
+      expect(find.text('Step 4 of 7'), findsOneWidget);
+      await completeAnalystSubscription(tester);
+      expect(find.text('Step 5 of 7'), findsOneWidget);
+      expect(find.text('Select Your Broker App'), findsOneWidget);
 
-    expect(find.text('Trading Capital & Rules'), findsOneWidget);
-    expect(find.text('Risk Management'), findsNothing);
-    expect(find.text('20,000'), findsOneWidget);
-  });
+      for (var back = 0; back < 2; back++) {
+        await tapAndSettle(
+          tester,
+          find.byIcon(Icons.arrow_back_ios_new_rounded),
+        );
+      }
+      await tapAndSettle(tester, find.text('Create My Own Setup'));
+      await next();
+      expect(find.text('Step 4 of 8'), findsOneWidget);
+      await openFeatured(tester);
+      await tapAndSettle(tester, find.text('Pro Trader Analysis'));
+      await next();
+      expect(find.text('Trading Rules'), findsOneWidget);
+    },
+  );
   testWidgets('Usage permission actions stay visible while content scrolls', (
     tester,
   ) async {
