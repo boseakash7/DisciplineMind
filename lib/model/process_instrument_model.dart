@@ -4,7 +4,7 @@ import 'trading_process_model.dart';
 
 String _text(Object? value) => value?.toString().trim() ?? '';
 
-/// An instrument offered for equity and futures, from `GET process/instruments`.
+/// An index an own setup in equity or futures gets its signals for.
 @immutable
 class ProcessInstrument {
   const ProcessInstrument({required this.code, required this.name});
@@ -57,43 +57,11 @@ class OptionTradeType {
   };
 }
 
-/// Everything step 2 offers for one trading segment.
-@immutable
-class InstrumentChoices {
-  const InstrumentChoices({
-    required this.segment,
-    required this.instruments,
-    this.optionTradeTypes = const [],
-  });
-
-  factory InstrumentChoices.fromJson(Map<String, dynamic> json) {
-    List<Map<String, dynamic>> rows(String key) => [
-      for (final row in json[key] is List ? json[key] as List : const [])
-        if (row is Map) Map<String, dynamic>.from(row),
-    ];
-    return InstrumentChoices(
-      segment: _text(json['segment']),
-      instruments: rows('instruments').map(ProcessInstrument.fromJson).toList(),
-      optionTradeTypes: rows(
-        'option_trade_types',
-      ).map(OptionTradeType.fromJson).toList(),
-    );
-  }
-
-  final String segment;
-  final List<ProcessInstrument> instruments;
-  final List<OptionTradeType> optionTradeTypes;
-}
-
-/// What the user picked in steps 1 and 2. Only analysts available for it are
-/// offered in the analyst step.
+/// What the user picked before the analyst step, which offers only the
+/// analysts available for it.
 @immutable
 class AnalystSelection {
-  const AnalystSelection({
-    required this.segment,
-    this.instrument,
-    this.optionTradeType,
-  });
+  const AnalystSelection({required this.segment, this.optionTradeType});
 
   /// Null when the process carries no segment to filter by.
   static AnalystSelection? fromProcess(TradingProcessData? process) {
@@ -103,7 +71,6 @@ class AnalystSelection {
     final legacyType = OptionTradeType.codeFrom(process.instrument);
     return AnalystSelection(
       segment: segment,
-      instrument: process.instrument,
       optionTradeType: segment == 'options'
           ? process.optionTradeType ?? legacyType
           : null,
@@ -112,17 +79,11 @@ class AnalystSelection {
 
   final String segment;
 
-  /// Equity and futures only; analysts for options are matched by
-  /// [optionTradeType] alone.
-  final String? instrument;
+  /// Options only; equity and futures analysts are matched by [segment] alone.
   final String? optionTradeType;
-
-  bool get _isOptions => segment.toLowerCase() == 'options';
 
   Map<String, String> toQuery() => {
     'segment': segment.toLowerCase(),
-    if (!_isOptions && (instrument?.isNotEmpty ?? false))
-      'instrument': instrument!,
     if (optionTradeType?.isNotEmpty ?? false)
       'option_trade_type': optionTradeType!,
   };

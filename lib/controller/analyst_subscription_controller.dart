@@ -75,7 +75,7 @@ class AnalystSubscriptionController extends GetxController
   final AnalystCheckout _checkout;
   final MitcSigner _signer;
 
-  /// Set by the setup flow, which asks for the segment and instrument first:
+  /// Set by the setup flow, which asks for the segment first:
   /// no analyst is loaded until [setSelection] says what they must cover.
   final bool requiresSelection;
 
@@ -243,7 +243,7 @@ class AnalystSubscriptionController extends GetxController
   bool get hasSelection => selectedAnalyst.value != null;
 
   /// Active subscriptions to analysts available for the current selection.
-  /// One the user holds for some other instrument does not count here.
+  /// One the user holds for some other selection does not count here.
   List<AnalystSubscription> get journeySubscriptions => _selection == null
       ? activeSubscriptions
       : [

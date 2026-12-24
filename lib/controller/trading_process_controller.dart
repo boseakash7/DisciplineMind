@@ -121,7 +121,10 @@ class TradingProcessController extends GetxController {
     /// `own_setup` are accepted; the analyst selection is independent of it
     /// and is changed through [analystSubscriptionIds].
     String? tradingSetupType,
-    required String instrument,
+
+    /// The index of an own setup in equity or futures; null leaves the saved
+    /// one as it is.
+    String? instrument,
 
     /// `option_buying` or `option_selling`; null outside options.
     String? optionTradeType,
@@ -163,7 +166,7 @@ class TradingProcessController extends GetxController {
           'analyst_subscription_ids': analystSubscriptionIds.join(','),
         'trading_segment': tradingSegment.toLowerCase(),
         if (tradingSetupType != null) 'trading_setup_type': tradingSetupType,
-        'instrument': instrument,
+        if (instrument != null) 'instrument': instrument,
         if (optionTradeType != null) 'option_trade_type': optionTradeType,
         'trading_capital': tradingCapital,
         'trades_per_day': tradesPerDay,

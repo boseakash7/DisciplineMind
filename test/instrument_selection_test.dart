@@ -58,18 +58,18 @@ void main() {
       'segment': 'options',
       'option_trade_type': 'option_buying',
     });
-    const futures = AnalystSelection(segment: 'Futures', instrument: 'Sensex');
-    expect(futures.toQuery(), {'segment': 'futures', 'instrument': 'Sensex'});
+    const futures = AnalystSelection(segment: 'Futures');
+    expect(futures.toQuery(), {'segment': 'futures'});
   });
 
-  test('An instrument is ignored for options', () {
-    const extra = AnalystSelection(
-      segment: 'options',
-      instrument: 'Option Buying',
-      optionTradeType: 'option_buying',
-    );
-    expect(extra, buying);
-    expect(extra.hashCode, buying.hashCode);
+  test('An instrument saved by an older app does not filter futures', () {
+    final process = TradingProcessData.fromJson({
+      'trading_segment': 'futures',
+      'instrument': 'Sensex',
+    });
+    expect(AnalystSelection.fromProcess(process)!.toQuery(), {
+      'segment': 'futures',
+    });
   });
 
   test('A process from an older app filters by its option type only', () {
@@ -142,6 +142,37 @@ void main() {
     await controller.setSelection(const AnalystSelection(segment: 'equity'));
     expect(controller.analysts, isEmpty);
     expect(controller.analystsError.value, contains('your selection'));
+  });
+
+  testWidgets('Equity and futures go straight to the trading setup', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final service = bySelection();
+    await tester.runAsync(() => setupController(service));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TradingProcessScreen(
+          userId: '1',
+          skipWelcome: true,
+          instrumentService: FakeInstrumentService(failures: 9),
+        ),
+      ),
+    );
+    for (final segment in ['Equity [Stocks]', 'Futures']) {
+      await tapAndSettle(tester, find.text(segment));
+      await tapAndSettle(tester, find.text('Next'));
+      expect(find.text('Select Trading Setup'), findsOneWidget);
+      expect(find.text('Step 2 of 6'), findsOneWidget);
+      await tapAndSettle(tester, find.byIcon(Icons.arrow_back_ios_new_rounded));
+      expect(find.text('Trading Segment'), findsOneWidget);
+    }
+    expect(service.requested, const [
+      AnalystSelection(segment: 'equity'),
+      AnalystSelection(segment: 'futures'),
+    ]);
   });
 
   testWidgets('Options asks only buying or selling, loaded from the API', (

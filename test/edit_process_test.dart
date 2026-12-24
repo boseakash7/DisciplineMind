@@ -11,7 +11,7 @@ import 'package:get/get.dart';
 
 import 'support/analyst_step_actions.dart';
 
-/// Buyer covers option buying and Nifty 50 futures, Seller option selling.
+/// Buyer covers option buying and futures, Seller option selling.
 class FakeEditApi extends ApiService {
   FakeEditApi({
     required this.subscribedTo,
@@ -85,9 +85,9 @@ class FakeEditApi extends ApiService {
         final query = queryParameters ?? const {};
         final id = isOptions
             ? (query['option_trade_type'] == 'option_buying' ? 1 : 2)
-            : (query['instrument'] == 'Nifty 50' ? 1 : null);
+            : 1;
         return _ok([
-          if (id != null && names[id]!.contains(queryParameters?['q'] ?? ''))
+          if (names[id]!.contains(queryParameters?['q'] ?? ''))
             {'id': id, 'name': names[id]},
         ]);
       case 'analyst/subscriptions':
@@ -165,23 +165,26 @@ void main() {
     await save(tester);
     expect(api.saved!['analyst_subscription_ids'], '101');
     expect(api.saved!['trading_segment'], 'options');
-    expect(api.saved!['instrument'], 'Option Buying');
+    expect(api.saved!['option_trade_type'], 'option_buying');
   });
 
-  testWidgets('Options asks buying or selling, futures the instrument', (
+  testWidgets('Options asks buying or selling, futures asks nothing', (
     tester,
   ) async {
     await openSheet(tester, FakeEditApi(subscribedTo: [1]));
     expect(inSheet('Option Selling'), findsOneWidget);
-    expect(inSheet('Select Instrument'), findsNothing);
-    expect(inSheet('Nifty 50'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     Get.reset();
 
-    await openSheet(tester, FakeEditApi(subscribedTo: [1], segment: 'futures'));
-    expect(inSheet('Select Instrument'), findsOneWidget);
-    expect(inSheet('Sensex'), findsOneWidget);
+    final api = FakeEditApi(subscribedTo: [1], segment: 'futures');
+    await openSheet(tester, api);
     expect(inSheet('Option Selling'), findsNothing);
+    expect(inSheet('Nifty 50'), findsNothing);
+    expect(inSheet('Buyer'), findsOneWidget);
+    await save(tester);
+    expect(api.saved!['analyst_subscription_ids'], '101');
+    // Left out, so an instrument saved by an older app is kept.
+    expect(api.saved!.containsKey('instrument'), isFalse);
   });
 
   testWidgets('Switching to selling drops an analyst for buying', (
@@ -195,22 +198,6 @@ void main() {
     expect(inSheet('Buyer'), findsOneWidget);
   });
 
-  testWidgets('A changed instrument drops analysts who do not cover it', (
-    tester,
-  ) async {
-    final api = FakeEditApi(subscribedTo: [1], segment: 'futures');
-    await openSheet(tester, api);
-    await tapAndSettle(tester, inSheet('Sensex'));
-    expect(inSheet('Buyer'), findsNothing);
-    expect(inSheet('No analyst for this selection'), findsOneWidget);
-    await save(tester);
-    expect(api.saved, isNull);
-
-    // Back to the saved choice brings the analyst back.
-    await tapAndSettle(tester, inSheet('Nifty 50'));
-    expect(inSheet('Buyer'), findsOneWidget);
-  });
-
   testWidgets('A held subscription that covers the new choice is linked', (
     tester,
   ) async {
@@ -221,7 +208,6 @@ void main() {
     await save(tester);
     expect(api.saved!['analyst_subscription_ids'], '102');
     expect(api.saved!['option_trade_type'], 'option_selling');
-    expect(api.saved!['instrument'], 'Option Selling');
   });
 
   testWidgets('Find analysts searches only those for the choices', (
@@ -246,6 +232,19 @@ void main() {
     expect(api.analystQueries.last!['option_trade_type'], 'option_selling');
     expect(find.text('Seller'), findsOneWidget);
     expect(find.text('Buyer'), findsNothing);
+  });
+
+  testWidgets('An own setup in futures can change its index', (tester) async {
+    final api = FakeEditApi(
+      subscribedTo: const [],
+      setupType: 'own_setup',
+      segment: 'futures',
+    )..linked = false;
+    await openSheet(tester, api);
+    expect(inSheet('Select Index'), findsOneWidget);
+    await tapAndSettle(tester, inSheet('Sensex'));
+    await save(tester);
+    expect(api.saved!['instrument'], 'Sensex');
   });
 
   testWidgets('An unchanged setup type is not resent', (tester) async {

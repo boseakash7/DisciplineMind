@@ -6,7 +6,7 @@ import 'api/api_result.dart';
 import 'api/api_services.dart';
 import 'api/api_url.dart';
 
-/// Loads the instruments the setup flow offers for a trading segment.
+/// Loads the choices the setup flow offers within a trading segment.
 class ProcessInstrumentService {
   const ProcessInstrumentService();
 
@@ -14,10 +14,22 @@ class ProcessInstrumentService {
       ? Get.find<ApiService>()
       : Get.put(ApiService(), permanent: true);
 
-  Future<ApiResult<InstrumentChoices>> fetch(String segment) async {
+  /// Buying and selling, for the options segment.
+  Future<ApiResult<List<OptionTradeType>>> fetchOptionTradeTypes() =>
+      _fetch('options', 'option_trade_types', OptionTradeType.fromJson);
+
+  /// The indices an own setup in equity or futures can follow.
+  Future<ApiResult<List<ProcessInstrument>>> fetchInstruments(String segment) =>
+      _fetch(segment.toLowerCase(), 'instruments', ProcessInstrument.fromJson);
+
+  Future<ApiResult<List<T>>> _fetch<T>(
+    String segment,
+    String key,
+    T Function(Map<String, dynamic>) fromJson,
+  ) async {
     final response = await _api.get(
       ApiUrl.processInstruments,
-      queryParameters: {'segment': segment.toLowerCase()},
+      queryParameters: {'segment': segment},
     );
     if (!response.isSuccess) {
       return ApiResult.failure(
@@ -26,13 +38,12 @@ class ProcessInstrumentService {
     }
 
     try {
-      final payload = (response.data as Map)['payload'] as Map;
-      final choices = InstrumentChoices.fromJson(
-        Map<String, dynamic>.from(payload),
-      );
-      // Options offers buying and selling instead of instruments.
-      return choices.instruments.isEmpty && choices.optionTradeTypes.isEmpty
-          ? ApiResult.failure('No instruments are available right now.')
+      final rows = ((response.data as Map)['payload'] as Map)[key] as List;
+      final choices = [
+        for (final row in rows) fromJson(Map<String, dynamic>.from(row as Map)),
+      ];
+      return choices.isEmpty
+          ? ApiResult.failure('No choices are available right now.')
           : ApiResult.success(choices);
     } catch (e, stack) {
       debugPrint('[ProcessInstrumentService] parse failed: $e\n$stack');

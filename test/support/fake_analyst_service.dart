@@ -193,7 +193,7 @@ class FakeAnalystService extends AnalystService {
   }
 }
 
-/// The three indices, or buying and selling for options, like the backend.
+/// Option buying and selling, and the three indices, like the backend.
 class FakeInstrumentService extends ProcessInstrumentService {
   FakeInstrumentService({this.failures = 0});
 
@@ -201,28 +201,29 @@ class FakeInstrumentService extends ProcessInstrumentService {
   int failures;
 
   @override
-  Future<ApiResult<InstrumentChoices>> fetch(String segment) async {
+  Future<ApiResult<List<OptionTradeType>>> fetchOptionTradeTypes() async {
     if (failures > 0) {
       failures--;
       return ApiResult.failure('No internet connection');
     }
-    return ApiResult.success(
-      InstrumentChoices.fromJson({
-        'segment': segment.toLowerCase(),
-        'instruments': segment == 'Options'
-            ? const []
-            : [
-                {'code': 'NIFTY50', 'name': 'Nifty 50'},
-                {'code': 'BANKNIFTY', 'name': 'BankNifty'},
-                {'code': 'SENSEX', 'name': 'Sensex'},
-              ],
-        'option_trade_types': segment == 'Options'
-            ? [
-                {'code': 'option_buying', 'name': 'Option Buying'},
-                {'code': 'option_selling', 'name': 'Option Selling'},
-              ]
-            : const [],
-      }),
-    );
+    return ApiResult.success(const [
+      OptionTradeType(code: 'option_buying', name: 'Option Buying'),
+      OptionTradeType(code: 'option_selling', name: 'Option Selling'),
+    ]);
+  }
+
+  @override
+  Future<ApiResult<List<ProcessInstrument>>> fetchInstruments(
+    String segment,
+  ) async {
+    if (failures > 0) {
+      failures--;
+      return ApiResult.failure('No internet connection');
+    }
+    return ApiResult.success(const [
+      ProcessInstrument(code: 'NIFTY50', name: 'Nifty 50'),
+      ProcessInstrument(code: 'BANKNIFTY', name: 'BankNifty'),
+      ProcessInstrument(code: 'SENSEX', name: 'Sensex'),
+    ]);
   }
 }

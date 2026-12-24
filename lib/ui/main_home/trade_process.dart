@@ -134,7 +134,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   static const int _welcomePage = 0;
   static const int _segmentPage = 1;
-  static const int _instrumentPage = 2;
+  static const int _optionTypePage = 2;
   static const int _setupPage = 3;
   static const int _analystPage = 4;
   static const int _capitalPage = 5;
@@ -167,14 +167,26 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   /// True while the capital page carries nothing left to show.
   bool get _skipCapitalPage => _hideCapitalStep && _followsZenoSignals;
 
+  /// Only options asks a second question; equity and futures go from the
+  /// segment straight to the trading setup.
+  bool get _skipOptionTypePage =>
+      tradingSegment != null && tradingSegment != 'Options';
+
+  /// Own setup signals are for one index. Analysts choose their own, and
+  /// options asks buying or selling instead.
+  bool get _needsInstrument => _skipOptionTypePage && !_followsZenoSignals;
+
   /// Steps the user actually sees, hidden ones excluded.
-  int get _visibleStepCount => _skipCapitalPage
-      ? SetupFlowStep.totalSteps - 1
-      : SetupFlowStep.totalSteps;
+  int get _visibleStepCount =>
+      SetupFlowStep.totalSteps -
+      (_skipCapitalPage ? 1 : 0) -
+      (_skipOptionTypePage ? 1 : 0);
 
   /// Page index to the step number shown in the header.
   int _displayStep(int page) =>
-      _skipCapitalPage && page > _capitalPage ? page - 1 : page;
+      page -
+      (_skipCapitalPage && page > _capitalPage ? 1 : 0) -
+      (_skipOptionTypePage && page > _optionTypePage ? 1 : 0);
 
   // ============================================================
   // STATE
@@ -183,13 +195,17 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   late int currentPage = widget.skipWelcome ? _segmentPage : _welcomePage;
 
   String? tradingSegment;
-  String? instrument;
 
   /// `option_buying` or `option_selling`; asked only in the options segment.
   String? optionTradeType;
 
-  /// What step 2 offers for [tradingSegment]; null until it has loaded.
-  InstrumentChoices? _instrumentChoices;
+  /// What step 2 offers for options; null until it has loaded.
+  List<OptionTradeType>? _optionTypes;
+  String? _optionTypesError;
+
+  /// The index an own setup in equity or futures gets its signals for.
+  String? instrument;
+  List<ProcessInstrument>? _instruments;
   String? _instrumentsError;
   String? brokerage;
 
@@ -383,7 +399,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   // ============================================================
   // NAVIGATION
   //
-  // Pages: Welcome, Segment, Instrument, Setup, Analyst, Capital, Broker,
+  // Pages: Welcome, Segment, Option type (options only), Setup, Analyst, Capital, Broker,
   // Permissions (two pages) and Success. See the page constants above.
   // ============================================================
 
@@ -405,7 +421,11 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
     var next = currentPage + 1;
 
+    if (next == _optionTypePage && _skipOptionTypePage) next = _setupPage;
     if (next == _capitalPage && _skipCapitalPage) next = _brokerPage;
+    if (next == _capitalPage && _needsInstrument && _instruments == null) {
+      unawaited(_loadInstruments());
+    }
 
     if (Platform.isAndroid) {
       if (next == _overlayPermissionPage && _hasOverlay) {
@@ -453,6 +473,9 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       previous = _brokerPage;
     }
 
+    if (previous == _optionTypePage && _skipOptionTypePage) {
+      previous = _segmentPage;
+    }
     if (previous == _capitalPage && _skipCapitalPage) previous = _analystPage;
 
     // Re-entering the analyst step always starts with analyst discovery.
@@ -724,9 +747,9 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           selected: tradingSegment == name,
           onTap: () => setState(() {
             if (tradingSegment != name) {
-              instrument = null;
               optionTradeType = null;
-              _instrumentChoices = null;
+              instrument = null;
+              _instruments = null;
             }
             tradingSegment = name;
           }),
@@ -741,7 +764,11 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           AppToast.showToast('Please select a trading segment');
           return;
         }
-        if (_instrumentChoices == null) unawaited(_loadInstruments());
+        if (_skipOptionTypePage) {
+          _useSelection();
+        } else if (_optionTypes == null) {
+          unawaited(_loadOptionTypes());
+        }
         nextPage();
       },
       content: [
@@ -764,79 +791,117 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     );
   }
 
-  Future<void> _loadInstruments() async {
-    final segment = tradingSegment;
-    if (segment == null) return;
-    setState(() => _instrumentsError = null);
+  Future<void> _loadOptionTypes() async {
+    setState(() => _optionTypesError = null);
+    final result = await widget.instrumentService.fetchOptionTradeTypes();
+    if (!mounted) return;
+    setState(() {
+      _optionTypes = result.data;
+      _optionTypesError = result.ok ? null : result.message;
+    });
+  }
 
-    final result = await widget.instrumentService.fetch(segment);
-    // The user may have gone back and picked another segment meanwhile.
+  Future<void> _loadInstruments() async {
+    final segment = tradingSegment!;
+    setState(() => _instrumentsError = null);
+    final result = await widget.instrumentService.fetchInstruments(segment);
     if (!mounted || segment != tradingSegment) return;
     setState(() {
-      _instrumentChoices = result.data;
+      _instruments = result.data;
       _instrumentsError = result.ok ? null : result.message;
     });
   }
 
-  void _confirmInstrument() {
-    final choices = _instrumentChoices;
-    if (choices == null) {
+  Widget _instrumentField() {
+    final items = _instruments;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Select Index',
+          style: TextStyle(
+            fontSize: _Type.body,
+            fontWeight: FontWeight.w700,
+            color: ink,
+          ),
+        ),
+        const SizedBox(height: 3),
+        const Text(
+          'Your signals will be for this index.',
+          style: TextStyle(fontSize: _Type.caption, color: grey),
+        ),
+        const SizedBox(height: 8),
+        if (items != null)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final item in items)
+                ChoiceChip(
+                  label: Text(item.name),
+                  showCheckmark: false,
+                  selected: instrument == item.name,
+                  onSelected: (_) => setState(() => instrument = item.name),
+                  selectedColor: purple,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(
+                    color: instrument == item.name ? purple : border,
+                  ),
+                  labelStyle: TextStyle(
+                    fontSize: _Type.label,
+                    fontWeight: FontWeight.w700,
+                    color: instrument == item.name ? Colors.white : ink,
+                  ),
+                ),
+            ],
+          )
+        else if (_instrumentsError == null)
+          const AnalystLoadingView(message: 'Loading indices…')
+        else
+          AnalystErrorView(
+            message: _instrumentsError!,
+            onRetry: _loadInstruments,
+          ),
+        const SizedBox(height: 13),
+      ],
+    );
+  }
+
+  /// Limits the analyst step to those who cover the choices made so far.
+  void _useSelection() => unawaited(
+    _analystSubscription.setSelection(
+      AnalystSelection(
+        segment: tradingSegment!,
+        optionTradeType: optionTradeType,
+      ),
+    ),
+  );
+
+  void _confirmOptionType() {
+    if (_optionTypes == null) {
       AppToast.showToast('Please wait for the choices to load');
       return;
     }
-    if (choices.optionTradeTypes.isNotEmpty && optionTradeType == null) {
+    if (optionTradeType == null) {
       AppToast.showToast('Please choose how to trade options');
       return;
     }
-    if (instrument == null) {
-      AppToast.showToast('Please select an instrument');
-      return;
-    }
-    unawaited(
-      _analystSubscription.setSelection(
-        AnalystSelection(
-          segment: tradingSegment!,
-          instrument: instrument,
-          optionTradeType: optionTradeType,
-        ),
-      ),
-    );
+    _useSelection();
     nextPage();
   }
 
-  /// The instruments, or the loading or error state standing in for them.
-  List<Widget> _instrumentList() {
-    final choices = _instrumentChoices;
-    if (choices == null) {
-      final error = _instrumentsError;
-      return [
-        if (error == null)
-          const AnalystLoadingView(message: 'Loading choices…')
-        else
-          AnalystErrorView(message: error, onRetry: _loadInstruments),
-      ];
-    }
-    return [
-      for (final item in choices.instruments)
-        _instrumentCard(
-          title: item.name,
-          selected: instrument == item.name,
-          code: item.code,
-          onTap: () => setState(() => instrument = item.name),
-        ),
-    ];
-  }
-
   Widget _step2Screen() {
-    if (tradingSegment == 'Options') {
-      final types = _instrumentChoices?.optionTradeTypes ?? const [];
-      return _referenceStep(
-        step: _instrumentPage,
-        title: 'Options Trading',
-        subtitle: 'Choose how you want to trade options.',
-        stickyNext: true,
-        onNext: _confirmInstrument,
-        content: [
+    if (_skipOptionTypePage) return const SizedBox.shrink();
+    final types = _optionTypes;
+    final error = _optionTypesError;
+    return _referenceStep(
+      step: _optionTypePage,
+      title: 'Options Trading',
+      subtitle: 'Choose how you want to trade options.',
+      stickyNext: true,
+      onNext: _confirmOptionType,
+      content: [
+        if (types != null)
           for (final type in types)
             SetupChoiceCard(
               title: type.name,
@@ -845,26 +910,12 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                   ? Icons.trending_down_rounded
                   : Icons.trending_up_rounded,
               selected: optionTradeType == type.code,
-              // Options has no instrument; the process holds the type's name.
-              onTap: () => setState(() {
-                optionTradeType = type.code;
-                instrument = type.name;
-              }),
-            ),
-          if (types.isEmpty) ..._instrumentList(),
-        ],
-      );
-    }
-    return _normalStep(
-      step: _instrumentPage,
-      title: 'Select Instrument',
-      subtitle: 'Choose the index you want to trade',
-      onNext: _confirmInstrument,
-      content: [
-        ..._instrumentList(),
-        const Spacer(),
-        _masterInstrumentCard(),
-        const SizedBox(height: 12),
+              onTap: () => setState(() => optionTradeType = type.code),
+            )
+        else if (error == null)
+          const AnalystLoadingView(message: 'Loading choices…')
+        else
+          AnalystErrorView(message: error, onRetry: _loadOptionTypes),
       ],
     );
   }
@@ -890,7 +941,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     bool stickyNext = false,
     VoidCallback? onNext,
   }) {
-    final isChoice = step == _segmentPage || step == _instrumentPage;
+    final isChoice = step == _segmentPage || step == _optionTypePage;
     return Theme(
       data: Theme.of(context).copyWith(
         textTheme: Theme.of(context).textTheme.apply(fontFamily: 'Roboto'),
@@ -1474,6 +1525,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           ? 'Set your trading discipline'
           : 'Set your capital and trading discipline',
       onNext: () {
+        if (_needsInstrument && instrument == null) {
+          AppToast.showToast('Please select an index');
+          return;
+        }
         if (!_hideCapitalStep) {
           if (tradingCapital <= 0) {
             AppToast.showToast('Please enter your trading capital');
@@ -1529,6 +1584,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           _wordsCard(),
           const SizedBox(height: 13),
         ],
+        if (_needsInstrument) _instrumentField(),
         _tradingPlanCard(),
         if (tradesPerDay == 2) ...[
           const SizedBox(height: 9),
@@ -2905,8 +2961,12 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                 AppToast.showToast('Please select a trading segment');
                 return;
               }
-              if (instrument == null) {
-                AppToast.showToast('Please select an instrument');
+              if (!_skipOptionTypePage && optionTradeType == null) {
+                AppToast.showToast('Please choose how to trade options');
+                return;
+              }
+              if (_needsInstrument && instrument == null) {
+                AppToast.showToast('Please select an index');
                 return;
               }
               if (tradingCapital < minCapital) {
@@ -3171,7 +3231,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     if (_isSubmitting) return;
     if (!isCapitalValid ||
         tradingSegment == null ||
-        instrument == null ||
+        (!_skipOptionTypePage && optionTradeType == null) ||
+        (_needsInstrument && instrument == null) ||
         brokerage == null ||
         _effectiveTradesPerDay == null ||
         marketEntryTimeOfDay == null) {
@@ -3196,7 +3257,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
     await storage.write('mct_setup_completed_${widget.userId}', true);
     await storage.write('mct_trading_segment_${widget.userId}', tradingSegment);
-    await storage.write('mct_instrument_${widget.userId}', instrument);
     await storage.write('mct_brokerage_${widget.userId}', brokerage);
     await storage.write(
       'mct_trades_per_day_${widget.userId}',
@@ -3236,7 +3296,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       'trading_setup_type': _followsZenoSignals
           ? 'zeno_ai_signals'
           : 'own_setup',
-      'instrument': instrument ?? 'NIFTY 50',
+      if (_needsInstrument) 'instrument': instrument!,
       if (optionTradeType != null) 'option_trade_type': optionTradeType!,
       'trading_capital': tradingCapital.toString(),
       'trades_per_day': (_effectiveTradesPerDay ?? 1).toString(),
@@ -3352,141 +3412,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         fontSize: reference ? 16 : _Type.sectionTitle,
         fontWeight: reference ? FontWeight.w500 : FontWeight.w700,
         color: ink,
-      ),
-    );
-  }
-
-  Widget _instrumentCard({
-    required String title,
-    required bool selected,
-    required String code,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        height: 50,
-        margin: const EdgeInsets.only(bottom: 9),
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFBF8FF) : Colors.white,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: selected ? purple : border,
-            width: selected ? 1.1 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            _instrumentIcon(code),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: _Type.label,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                ),
-              ),
-            ),
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: selected ? purple : const Color(0xFF85838F),
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _instrumentIcon(String code) {
-    if (code == 'NIFTY50') {
-      return Container(
-        width: 25,
-        height: 25,
-        decoration: const BoxDecoration(
-          color: Color(0xFFECE7FF),
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'N',
-          style: TextStyle(
-            fontSize: _Type.caption,
-            fontWeight: FontWeight.w800,
-            color: purple,
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: 25,
-      height: 25,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF0ECFF),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Icon(
-        code == 'BANKNIFTY'
-            ? Icons.account_balance_outlined
-            : Icons.bar_chart_rounded,
-        color: purple,
-        size: 16,
-      ),
-    );
-  }
-
-  Widget _masterInstrumentCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F5FF),
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAE3FF),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: const Icon(
-              Icons.track_changes_rounded,
-              color: purple,
-              size: 21,
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Master one instrument.',
-                  style: TextStyle(
-                    fontSize: _Type.caption,
-                    fontWeight: FontWeight.w800,
-                    color: ink,
-                  ),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Focus deeply. Execute better.',
-                  style: TextStyle(fontSize: _Type.caption, color: ink),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

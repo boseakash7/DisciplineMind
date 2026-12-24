@@ -637,9 +637,16 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
     );
   }
 
-  /// The instrument, or for options whether the user buys or sells.
-  String _instrumentLabel(TradingProcessData process) =>
-      OptionTradeType.labelOf(process.optionTradeType) ?? process.instrument;
+  /// Whether an options user buys or sells. Equity and futures have no second
+  /// choice, but one saved by an older app may still hold an instrument.
+  String _instrumentLabel(TradingProcessData process) {
+    final label =
+        OptionTradeType.labelOf(process.optionTradeType) ??
+        process.instrument.trim();
+    return label.isEmpty
+        ? process.tradingSegment.trim().capitalizeFirst ?? ''
+        : label;
+  }
 
   void _openEditProcessSheet(BuildContext context, TradingProcessData process) {
     showAppModalSheet<void>(
@@ -667,13 +674,16 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   late String _segment;
   late String _setupType;
 
-  /// Null until one is picked: a process saved by an older version has an
-  /// option type but no instrument.
-  String? _instrument;
+  /// Options only; null until one is picked.
   String? _optionTradeType;
 
-  InstrumentChoices? _choices;
-  String? _choicesError;
+  List<OptionTradeType>? _optionTypes;
+  String? _optionTypesError;
+
+  /// Own setup in equity or futures only; null until one is picked.
+  String? _instrument;
+  List<ProcessInstrument>? _instruments;
+  String? _instrumentsError;
 
   /// Analysts the process will be linked to once saved.
   late List<ProcessAnalyst> _analysts = widget.process.analystSubscriptions;
@@ -718,15 +728,15 @@ class _EditProcessModalState extends State<_EditProcessModal> {
     final pSetup = p.tradingSetupType.toLowerCase();
     _setupType = pSetup.contains('own') ? 'Own Setup' : 'Zeno AI Signals';
 
-    // Instrument matching
-    final pInst = p.instrument.trim();
-    _optionTradeType = _segment == 'Options'
-        ? p.optionTradeType ?? OptionTradeType.codeFrom(pInst)
-        : null;
-    _instrument = _segment == 'Options'
-        ? OptionTradeType.labelOf(_optionTradeType)
-        : (pInst.isEmpty ? null : pInst);
-    _loadChoices();
+    if (_isOptions) {
+      _optionTradeType =
+          p.optionTradeType ?? OptionTradeType.codeFrom(p.instrument);
+      _loadOptionTypes();
+    } else {
+      final saved = p.instrument.trim();
+      _instrument = saved.isEmpty ? null : saved;
+      if (_needsInstrument) _loadInstruments();
+    }
 
     // Trades per day: 1 or 2
     _tradesPerDay = (p.tradesPerDay == '1') ? '1' : '2';
@@ -740,45 +750,53 @@ class _EditProcessModalState extends State<_EditProcessModal> {
         brokerForBrokingAppKey(p.brokingApp)?.name ?? p.brokingApp.trim();
   }
 
-  Future<void> _loadChoices() async {
-    final result = await const ProcessInstrumentService().fetch(_segment);
+  bool get _isOptions => _segment == 'Options';
+
+  /// Own setup signals are for one index; analysts choose their own.
+  bool get _needsInstrument => !_isOptions && _setupType == 'Own Setup';
+
+  Future<void> _loadInstruments() async {
+    final result = await const ProcessInstrumentService().fetchInstruments(
+      _segment,
+    );
     if (!mounted) return;
     setState(() {
-      _choices = result.data;
-      _choicesError = result.ok ? null : result.message;
-      // Same instrument in the API's spelling, so its button shows selected.
-      final code = ProcessInstrument.codeOf(_instrument ?? '');
-      _instrument =
-          _choices?.instruments
-              .firstWhereOrNull((item) => item.code == code)
-              ?.name ??
-          _instrument;
+      _instruments = result.data;
+      _instrumentsError = result.ok ? null : result.message;
+    });
+  }
+
+  bool _isSelected(ProcessInstrument item) =>
+      item.code == ProcessInstrument.codeOf(_instrument ?? '');
+
+  void _chooseSetup(String setup) {
+    setState(() => _setupType = setup);
+    if (_needsInstrument && _instruments == null) _loadInstruments();
+  }
+
+  Future<void> _loadOptionTypes() async {
+    final result = await const ProcessInstrumentService()
+        .fetchOptionTradeTypes();
+    if (!mounted) return;
+    setState(() {
+      _optionTypes = result.data;
+      _optionTypesError = result.ok ? null : result.message;
     });
   }
 
   /// The choices in the sheet, saved or not.
   AnalystSelection get _selection => AnalystSelection(
     segment: _segment.toLowerCase(),
-    instrument: _instrument,
     optionTradeType: _optionTradeType,
   );
 
   /// Whether the linked analysts may no longer cover the choices.
-  bool get _selectionChanged {
-    final saved = AnalystSelection.fromProcess(widget.process);
-    return saved?.optionTradeType != _optionTradeType ||
-        (_segment != 'Options' &&
-            ProcessInstrument.codeOf(saved?.instrument ?? '') !=
-                ProcessInstrument.codeOf(_instrument ?? ''));
-  }
+  bool get _selectionChanged =>
+      AnalystSelection.fromProcess(widget.process)?.optionTradeType !=
+      _optionTradeType;
 
-  void _choose({String? instrument, String? optionTradeType}) {
-    setState(() {
-      _optionTradeType = optionTradeType ?? _optionTradeType;
-      // Options has no instrument; the process holds the type's name.
-      _instrument =
-          instrument ?? OptionTradeType.labelOf(optionTradeType) ?? _instrument;
-    });
+  void _choose(String optionTradeType) {
+    setState(() => _optionTradeType = optionTradeType);
     _refreshAnalysts();
   }
 
@@ -837,12 +855,9 @@ class _EditProcessModalState extends State<_EditProcessModal> {
     });
   }
 
-  String? get _missingChoice {
-    if (_segment == 'Options' && _optionTradeType == null) {
-      return 'Please choose how to trade options';
-    }
-    return _instrument == null ? 'Please select an instrument' : null;
-  }
+  String? get _missingChoice => _isOptions && _optionTradeType == null
+      ? 'Please choose how to trade options'
+      : null;
 
   @override
   void dispose() {
@@ -927,6 +942,10 @@ class _EditProcessModalState extends State<_EditProcessModal> {
       AppToast.showToast(missing);
       return;
     }
+    if (_needsInstrument && _instrument == null) {
+      AppToast.showToast('Please select an index');
+      return;
+    }
     if (_loadingAnalysts) {
       AppToast.showToast('Please wait while your analysts are checked');
       return;
@@ -962,7 +981,7 @@ class _EditProcessModalState extends State<_EditProcessModal> {
           ? null
           : setupType,
       analystSubscriptionIds: analystIds,
-      instrument: _instrument!,
+      instrument: _needsInstrument ? _instrument : null,
       optionTradeType: _optionTradeType,
       tradingCapital: cap.toString(),
       tradesPerDay: _tradesPerDay,
@@ -1101,7 +1120,7 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                           left: setup == _setupTypes.last ? 8 : 0,
                         ),
                         child: InkWell(
-                          onTap: () => setState(() => _setupType = setup),
+                          onTap: () => _chooseSetup(setup),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             height: 44,
@@ -1135,29 +1154,19 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                 const SizedBox(height: 16),
               ],
 
-              // 2. Buying or selling for options, the instrument for the rest
-              if (_choices == null)
-                _choicesError == null
-                    ? const AnalystLoadingView(message: 'Loading choices…')
-                    : AnalystErrorView(
-                        message: _choicesError!,
-                        onRetry: () {
-                          setState(() => _choicesError = null);
-                          _loadChoices();
-                        },
-                      )
-              else ...[
-                if (_choices!.optionTradeTypes.isNotEmpty) ...[
+              // 2. Buying or selling, for options only
+              if (_isOptions) ...[
+                if (_optionTypes != null) ...[
                   _buildLabel('Options Trading', secondaryTextColor),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      for (final type in _choices!.optionTradeTypes)
+                      for (final type in _optionTypes!)
                         Expanded(
                           child: _choiceButton(
                             label: type.name,
                             selected: _optionTradeType == type.code,
-                            onTap: () => _choose(optionTradeType: type.code),
+                            onTap: () => _choose(type.code),
                             textColor: primaryTextColor,
                             fieldBg: fieldBg,
                             borderColor: borderColor,
@@ -1165,42 +1174,61 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                         ),
                     ],
                   ),
-                ] else ...[
-                  _buildLabel('Select Instrument', secondaryTextColor),
-                  const SizedBox(height: 8),
-                ],
-                // Rows of three, so a longer list from the API still fits.
-                for (
-                  var start = 0;
-                  _segment != 'Options' && start < _choices!.instruments.length;
-                  start += 3
-                )
-                  Padding(
-                    padding: EdgeInsets.only(top: start == 0 ? 0 : 8),
-                    child: Row(
-                      children: [
-                        for (var i = start; i < start + 3; i++)
-                          Expanded(
-                            child: i < _choices!.instruments.length
-                                ? _choiceButton(
-                                    label: _choices!.instruments[i].name,
-                                    selected:
-                                        _instrument ==
-                                        _choices!.instruments[i].name,
-                                    onTap: () => _choose(
-                                      instrument: _choices!.instruments[i].name,
-                                    ),
-                                    textColor: primaryTextColor,
-                                    fieldBg: fieldBg,
-                                    borderColor: borderColor,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                      ],
-                    ),
+                ] else if (_optionTypesError == null)
+                  const AnalystLoadingView(message: 'Loading choices…')
+                else
+                  AnalystErrorView(
+                    message: _optionTypesError!,
+                    onRetry: () {
+                      setState(() => _optionTypesError = null);
+                      _loadOptionTypes();
+                    },
                   ),
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 16),
+
+              // The index the own setup signals are for
+              if (_needsInstrument) ...[
+                _buildLabel('Select Index', secondaryTextColor),
+                const SizedBox(height: 8),
+                if (_instruments != null)
+                  // Rows of three, so a longer list from the API still fits.
+                  for (var row = 0; row < _instruments!.length; row += 3)
+                    Padding(
+                      padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
+                      child: Row(
+                        children: [
+                          for (var i = row; i < row + 3; i++)
+                            Expanded(
+                              child: i < _instruments!.length
+                                  ? _choiceButton(
+                                      label: _instruments![i].name,
+                                      selected: _isSelected(_instruments![i]),
+                                      onTap: () => setState(
+                                        () =>
+                                            _instrument = _instruments![i].name,
+                                      ),
+                                      textColor: primaryTextColor,
+                                      fieldBg: fieldBg,
+                                      borderColor: borderColor,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    )
+                else if (_instrumentsError == null)
+                  const AnalystLoadingView(message: 'Loading indices…')
+                else
+                  AnalystErrorView(
+                    message: _instrumentsError!,
+                    onRetry: () {
+                      setState(() => _instrumentsError = null);
+                      _loadInstruments();
+                    },
+                  ),
+                const SizedBox(height: 16),
+              ],
 
               // 2.5. Analysts available for the choices above
               _buildLabel('Your Analysts', secondaryTextColor),
