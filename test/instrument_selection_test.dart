@@ -173,6 +173,11 @@ void main() {
       AnalystSelection(segment: 'equity'),
       AnalystSelection(segment: 'futures'),
     ]);
+
+    await tapAndSettle(tester, find.text('Next'));
+    await tapAndSettle(tester, find.text('Next'));
+    expect(find.text('Choose Your Analyst'), findsOneWidget);
+    expect(find.text('Step 3 of 6'), findsOneWidget);
   });
 
   testWidgets('Options asks only buying or selling, loaded from the API', (

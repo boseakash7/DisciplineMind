@@ -1260,7 +1260,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   Widget _analystScreen() {
     return AnalystSubscriptionStep(
       controller: _analystSubscription,
-      stepIndex: _analystPage,
+      stepIndex: _displayStep(_analystPage),
       stepTotal: _visibleStepCount,
       onBack: previousPage,
       onCompleted: nextPage,

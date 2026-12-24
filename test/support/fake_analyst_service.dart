@@ -24,11 +24,13 @@ class FakeAnalystService extends AnalystService {
     this.pendingMitc = false,
     this.paymentRequired = false,
     this.signRequired = false,
+    this.packageTokens = 0,
     this.history,
   });
 
   final bool paymentRequired;
   final bool signRequired;
+  final int packageTokens;
 
   /// Whether Digio has the signature, and the sign calls made.
   bool signed = false;
@@ -134,7 +136,7 @@ class FakeAnalystService extends AnalystService {
               'name': 'Monthly',
               'price': 199,
               'validity_days': 30,
-              'ai_tokens_required': 0,
+              'ai_tokens_required': packageTokens,
             },
           ],
         }),

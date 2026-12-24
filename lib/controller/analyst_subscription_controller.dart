@@ -94,9 +94,6 @@ class AnalystSubscriptionController extends GetxController
   /// The backend keeps at most two active analyst subscriptions per user.
   static const int maxActiveSubscriptions = 2;
 
-  /// Stand-in balance used only until the live coin wallet is loaded.
-  static const int _openingTokenBalance = 180;
-
   static const int subStepCount = 4;
 
   // ---------------------------------------
@@ -707,12 +704,14 @@ class AnalystSubscriptionController extends GetxController
   // ------------------------------------------------------------ token wallet
 
   /// Pulls the live coin wallet in, so a top-up bought on the Buy AI Credits
-  /// screen is reflected here. A no-op when the wallet is not loaded in this
-  /// session, which leaves the balance the step opened with.
+  /// screen is reflected here. Skipped when the package costs no tokens and
+  /// the wallet was not opened in this session.
   Future<void> refreshTokenBalance() async {
-    if (!Get.isRegistered<CreditsController>()) return;
+    if (platformFeeTokens <= 0 && !Get.isRegistered<CreditsController>()) {
+      return;
+    }
 
-    final credits = Get.find<CreditsController>();
+    final credits = CreditsController.to;
     await credits.refreshWallet();
 
     // A failed refresh still leaves the last known balance, which already
@@ -727,15 +726,12 @@ class AnalystSubscriptionController extends GetxController
     tokenBalance.value = (tokenBalance.value - tokens).clamp(0, 1 << 31);
   }
 
-  /// Opening wallet balance. Nothing is cached on the device: the balance
-  /// mirrors the live coin wallet when it is loaded, and otherwise starts
-  /// from the stand-in balance until the wallet is fetched.
+  /// Opening wallet balance: the live coin wallet when it is loaded, else 0
+  /// until [refreshTokenBalance] fetches it.
   void _seedTokenBalance() {
-    final wallet = Get.isRegistered<CreditsController>()
+    tokenBalance.value = Get.isRegistered<CreditsController>()
         ? Get.find<CreditsController>().balance.value
         : 0;
-
-    tokenBalance.value = wallet > 0 ? wallet : _openingTokenBalance;
   }
 
   // ------------------------------------------------------------------ helpers

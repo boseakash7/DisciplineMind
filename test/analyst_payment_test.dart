@@ -1,7 +1,14 @@
+import 'dart:async';
+
+import 'package:discipline_mind/common/common.dart';
 import 'package:discipline_mind/controller/analyst_subscription_controller.dart';
+import 'package:discipline_mind/controller/credits_controller.dart';
 import 'package:discipline_mind/model/analyst_models.dart';
+import 'package:discipline_mind/model/coin_models.dart';
+import 'package:discipline_mind/model/login_reponse_model.dart';
 import 'package:discipline_mind/services/analyst_checkout.dart';
 import 'package:discipline_mind/services/api/api_result.dart';
+import 'package:discipline_mind/services/coin_purchase_service.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscription_step.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscriptions_screen.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +28,23 @@ class FakeCheckout extends AnalystCheckout {
     opened.add(order);
     return result;
   }
+}
+
+class FakeWallet extends CoinPurchaseService {
+  final wallet = Completer<CoinResult<CoinWallet>>();
+
+  @override
+  Future<CoinResult<CoinWallet>> fetchWallet({required String userId}) =>
+      wallet.future;
+
+  @override
+  Future<CoinResult<List<CoinPackage>>> fetchPackages() async =>
+      CoinResult.success(const []);
+
+  @override
+  Future<CoinResult<List<CoinOrderHistoryItem>>> fetchOrderHistory({
+    required String userId,
+  }) async => CoinResult.success(const []);
 }
 
 ApiResult<AnalystPaymentState> state(Map<String, dynamic> json) =>
@@ -96,6 +120,34 @@ void main() {
   }
 
   final payButton = find.text('Pay Advisory Fee ₹199');
+
+  testWidgets('Review shows the real token balance', (tester) async {
+    Common.userData.value = LoginResponseModel(payload: Payload(id: '1'));
+    addTearDown(() => Common.userData.value = null);
+    final coins = FakeWallet();
+    Get.put(CreditsController(service: coins));
+    final controller = await openReview(
+      tester,
+      FakeAnalystService(
+        paymentRequired: true,
+        packageTokens: 500,
+        mitcBeforePayment: false,
+      ),
+      FakeCheckout(success),
+      mitcFirst: false,
+    );
+    expect(controller.tokenBalance.value, 0);
+    expect(controller.hasEnoughTokens, isFalse);
+
+    coins.wallet.complete(
+      CoinResult.success(
+        const CoinWallet(userId: 1, coinBalance: 600, transactions: []),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.tokenBalance.value, 600);
+    expect(find.text('Sufficient'), findsOneWidget);
+  });
 
   testWidgets("Pays the analyst's own account, then activates", (tester) async {
     final service = FakeAnalystService(paymentRequired: true)

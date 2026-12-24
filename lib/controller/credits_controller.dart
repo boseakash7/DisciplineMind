@@ -189,13 +189,20 @@ class CreditsController extends GetxController {
     }
   }
 
-  Future<void> refreshWallet() async {
+  Future<void>? _walletRefresh;
+
+  /// Callers that arrive during a load wait for that load's result.
+  Future<void> refreshWallet() =>
+      _walletRefresh ??= _loadWallet().whenComplete(() {
+        _walletRefresh = null;
+      });
+
+  Future<void> _loadWallet() async {
     final userId = _userId;
     if (userId.isEmpty) {
       walletError.value = 'Please sign in to see your balance.';
       return;
     }
-    if (isLoadingWallet.value) return;
     isLoadingWallet.value = true;
     walletError.value = '';
     try {
