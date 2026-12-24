@@ -172,10 +172,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   bool get _skipOptionTypePage =>
       tradingSegment != null && tradingSegment != 'Options';
 
-  /// Own setup signals are for one index. Analysts choose their own, and
-  /// options asks buying or selling instead.
-  bool get _needsInstrument => _skipOptionTypePage && !_followsZenoSignals;
-
   /// Steps the user actually sees, hidden ones excluded.
   int get _visibleStepCount =>
       SetupFlowStep.totalSteps -
@@ -202,11 +198,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   /// What step 2 offers for options; null until it has loaded.
   List<OptionTradeType>? _optionTypes;
   String? _optionTypesError;
-
-  /// The index an own setup in equity or futures gets its signals for.
-  String? instrument;
-  List<ProcessInstrument>? _instruments;
-  String? _instrumentsError;
   String? brokerage;
 
   _TradingSetup _tradingSetup = _TradingSetup.zenoSignals;
@@ -423,9 +414,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
     if (next == _optionTypePage && _skipOptionTypePage) next = _setupPage;
     if (next == _capitalPage && _skipCapitalPage) next = _brokerPage;
-    if (next == _capitalPage && _needsInstrument && _instruments == null) {
-      unawaited(_loadInstruments());
-    }
 
     if (Platform.isAndroid) {
       if (next == _overlayPermissionPage && _hasOverlay) {
@@ -746,11 +734,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           icon: icon,
           selected: tradingSegment == name,
           onTap: () => setState(() {
-            if (tradingSegment != name) {
-              optionTradeType = null;
-              instrument = null;
-              _instruments = null;
-            }
+            if (tradingSegment != name) optionTradeType = null;
             tradingSegment = name;
           }),
         );
@@ -799,72 +783,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       _optionTypes = result.data;
       _optionTypesError = result.ok ? null : result.message;
     });
-  }
-
-  Future<void> _loadInstruments() async {
-    final segment = tradingSegment!;
-    setState(() => _instrumentsError = null);
-    final result = await widget.instrumentService.fetchInstruments(segment);
-    if (!mounted || segment != tradingSegment) return;
-    setState(() {
-      _instruments = result.data;
-      _instrumentsError = result.ok ? null : result.message;
-    });
-  }
-
-  Widget _instrumentField() {
-    final items = _instruments;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Select Index',
-          style: TextStyle(
-            fontSize: _Type.body,
-            fontWeight: FontWeight.w700,
-            color: ink,
-          ),
-        ),
-        const SizedBox(height: 3),
-        const Text(
-          'Your signals will be for this index.',
-          style: TextStyle(fontSize: _Type.caption, color: grey),
-        ),
-        const SizedBox(height: 8),
-        if (items != null)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in items)
-                ChoiceChip(
-                  label: Text(item.name),
-                  showCheckmark: false,
-                  selected: instrument == item.name,
-                  onSelected: (_) => setState(() => instrument = item.name),
-                  selectedColor: purple,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(
-                    color: instrument == item.name ? purple : border,
-                  ),
-                  labelStyle: TextStyle(
-                    fontSize: _Type.label,
-                    fontWeight: FontWeight.w700,
-                    color: instrument == item.name ? Colors.white : ink,
-                  ),
-                ),
-            ],
-          )
-        else if (_instrumentsError == null)
-          const AnalystLoadingView(message: 'Loading indices…')
-        else
-          AnalystErrorView(
-            message: _instrumentsError!,
-            onRetry: _loadInstruments,
-          ),
-        const SizedBox(height: 13),
-      ],
-    );
   }
 
   /// Limits the analyst step to those who cover the choices made so far.
@@ -1067,6 +985,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         const SizedBox(height: 12),
         _setupOptionCard(
           setup: _TradingSetup.custom,
+          enabled: false, // Not built yet.
           title: 'Create My Own Setup',
           subtitle: 'Create a setup using your own indicators',
           icon: Icons.edit_outlined,
@@ -1139,6 +1058,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     required String subtitle,
     required IconData icon,
     required List<String> features,
+    bool enabled = true,
   }) {
     final selected = _tradingSetup == setup;
     final cardContent = Material(
@@ -1152,7 +1072,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => _tradingSetup = setup),
+        onTap: enabled ? () => setState(() => _tradingSetup = setup) : null,
         child: Padding(
           padding: const EdgeInsets.all(13),
           child: Column(
@@ -1200,15 +1120,35 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Icon(
-                    selected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    color: selected
-                        ? _referencePurple
-                        : const Color(0xFFCCCAD8),
-                    size: 21,
-                  ),
+                  if (enabled)
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: selected
+                          ? _referencePurple
+                          : const Color(0xFFCCCAD8),
+                      size: 21,
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDE8FF),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Coming soon',
+                        style: TextStyle(
+                          color: _referencePurple,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               if (setup == _TradingSetup.zenoSignals) ...[
@@ -1295,6 +1235,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     );
 
     return Semantics(
+      enabled: enabled,
       selected: selected,
       inMutuallyExclusiveGroup: true,
       child: selected
@@ -1525,10 +1466,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           ? 'Set your trading discipline'
           : 'Set your capital and trading discipline',
       onNext: () {
-        if (_needsInstrument && instrument == null) {
-          AppToast.showToast('Please select an index');
-          return;
-        }
         if (!_hideCapitalStep) {
           if (tradingCapital <= 0) {
             AppToast.showToast('Please enter your trading capital');
@@ -1584,7 +1521,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           _wordsCard(),
           const SizedBox(height: 13),
         ],
-        if (_needsInstrument) _instrumentField(),
         _tradingPlanCard(),
         if (tradesPerDay == 2) ...[
           const SizedBox(height: 9),
@@ -2965,10 +2901,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
                 AppToast.showToast('Please choose how to trade options');
                 return;
               }
-              if (_needsInstrument && instrument == null) {
-                AppToast.showToast('Please select an index');
-                return;
-              }
               if (tradingCapital < minCapital) {
                 AppToast.showToast(
                   'Minimum capital is â‚¹${_formatIndianNumber(minCapital)}',
@@ -3232,7 +3164,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     if (!isCapitalValid ||
         tradingSegment == null ||
         (!_skipOptionTypePage && optionTradeType == null) ||
-        (_needsInstrument && instrument == null) ||
         brokerage == null ||
         _effectiveTradesPerDay == null ||
         marketEntryTimeOfDay == null) {
@@ -3296,7 +3227,6 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       'trading_setup_type': _followsZenoSignals
           ? 'zeno_ai_signals'
           : 'own_setup',
-      if (_needsInstrument) 'instrument': instrument!,
       if (optionTradeType != null) 'option_trade_type': optionTradeType!,
       'trading_capital': tradingCapital.toString(),
       'trades_per_day': (_effectiveTradesPerDay ?? 1).toString(),

@@ -4,24 +4,6 @@ import 'trading_process_model.dart';
 
 String _text(Object? value) => value?.toString().trim() ?? '';
 
-/// An index an own setup in equity or futures gets its signals for.
-@immutable
-class ProcessInstrument {
-  const ProcessInstrument({required this.code, required this.name});
-
-  factory ProcessInstrument.fromJson(Map<String, dynamic> json) =>
-      ProcessInstrument(code: _text(json['code']), name: _text(json['name']));
-
-  /// `NIFTY50`: [name] without spaces, in capitals.
-  final String code;
-
-  /// `Nifty 50`: shown to the user and saved on the process.
-  final String name;
-
-  static String codeOf(String instrument) =>
-      instrument.replaceAll(RegExp(r'\s+'), '').toUpperCase();
-}
-
 /// Buying or selling, asked only in the options segment.
 @immutable
 class OptionTradeType {

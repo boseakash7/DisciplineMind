@@ -36,12 +36,9 @@ class AnalystTermsView extends StatefulWidget {
 
 class _AnalystTermsViewState extends State<AnalystTermsView> {
   bool accepted = false;
-  // Temporary sample until the analyst endpoint supplies the MITC.
-  static const samplePdf =
-      'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
 
   Future<void> openPdf() async {
-    final uri = Uri.tryParse(widget.pdfUrl ?? samplePdf);
+    final uri = Uri.tryParse(widget.pdfUrl ?? '');
     try {
       if (uri != null &&
           uri.isScheme('https') &&

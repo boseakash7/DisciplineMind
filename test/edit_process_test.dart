@@ -234,17 +234,23 @@ void main() {
     expect(find.text('Buyer'), findsNothing);
   });
 
-  testWidgets('An own setup in futures can change its index', (tester) async {
-    final api = FakeEditApi(
-      subscribedTo: const [],
-      setupType: 'own_setup',
-      segment: 'futures',
-    )..linked = false;
+  testWidgets('Own setup is offered only to a process already on it', (
+    tester,
+  ) async {
+    await openSheet(
+      tester,
+      FakeEditApi(subscribedTo: const [])..linked = false,
+    );
+    expect(inSheet('Own Setup'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    Get.reset();
+
+    final api = FakeEditApi(subscribedTo: const [], setupType: 'own_setup')
+      ..linked = false;
     await openSheet(tester, api);
-    expect(inSheet('Select Index'), findsOneWidget);
-    await tapAndSettle(tester, inSheet('Sensex'));
+    await tapAndSettle(tester, inSheet('Zeno AI Signals'));
     await save(tester);
-    expect(api.saved!['instrument'], 'Sensex');
+    expect(api.saved!['trading_setup_type'], 'zeno_ai_signals');
   });
 
   testWidgets('An unchanged setup type is not resent', (tester) async {

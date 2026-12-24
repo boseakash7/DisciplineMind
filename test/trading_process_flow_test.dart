@@ -37,7 +37,7 @@ void main() {
   });
 
   testWidgets(
-    'Setup keeps the analyst subscription when switching to custom rules',
+    'Own setup cannot be picked and signals setup reaches the broker',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -87,51 +87,13 @@ void main() {
         );
       }
       await tapAndSettle(tester, find.text('Create My Own Setup'));
+      expect(find.text('Coming soon'), findsOneWidget);
+      // Eight steps would mean the own setup's rules page was added.
+      expect(find.text('Step 3 of 7'), findsOneWidget);
       await next();
-      expect(find.text('Step 4 of 8'), findsOneWidget);
-      await openFeatured(tester);
-      await tapAndSettle(tester, find.text('Pro Trader Analysis'));
-      await next();
-      expect(find.text('Trading Rules'), findsOneWidget);
-      expect(find.text('Select Index'), findsNothing);
+      expect(find.text('Step 4 of 7'), findsOneWidget);
     },
   );
-  testWidgets('An own setup in futures asks for the index', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    useFakeAnalystEndpoints();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TradingProcessScreen(
-          userId: _userId,
-          skipWelcome: true,
-          instrumentService: FakeInstrumentService(failures: 1),
-        ),
-      ),
-    );
-    await tapAndSettle(tester, find.text('Futures'));
-    await tapAndSettle(tester, find.text('Next'));
-    await tapAndSettle(tester, find.text('Create My Own Setup'));
-    await tapAndSettle(tester, find.text('Next'));
-    await completeAnalystSubscription(tester);
-    expect(find.text('Select Index'), findsOneWidget);
-    expect(find.text('No internet connection'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Try Again'));
-
-    await tapAndSettle(tester, find.text('Next'));
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(find.text('Trading Rules'), findsOneWidget);
-
-    await tapAndSettle(tester, find.text('BankNifty'));
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'BankNifty'))
-          .selected,
-      isTrue,
-    );
-  });
   testWidgets('Usage permission actions stay visible while content scrolls', (
     tester,
   ) async {

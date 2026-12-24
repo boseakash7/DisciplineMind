@@ -193,7 +193,7 @@ class FakeAnalystService extends AnalystService {
   }
 }
 
-/// Option buying and selling, and the three indices, like the backend.
+/// Option buying and selling, like the backend.
 class FakeInstrumentService extends ProcessInstrumentService {
   FakeInstrumentService({this.failures = 0});
 
@@ -209,21 +209,6 @@ class FakeInstrumentService extends ProcessInstrumentService {
     return ApiResult.success(const [
       OptionTradeType(code: 'option_buying', name: 'Option Buying'),
       OptionTradeType(code: 'option_selling', name: 'Option Selling'),
-    ]);
-  }
-
-  @override
-  Future<ApiResult<List<ProcessInstrument>>> fetchInstruments(
-    String segment,
-  ) async {
-    if (failures > 0) {
-      failures--;
-      return ApiResult.failure('No internet connection');
-    }
-    return ApiResult.success(const [
-      ProcessInstrument(code: 'NIFTY50', name: 'Nifty 50'),
-      ProcessInstrument(code: 'BANKNIFTY', name: 'BankNifty'),
-      ProcessInstrument(code: 'SENSEX', name: 'Sensex'),
     ]);
   }
 }

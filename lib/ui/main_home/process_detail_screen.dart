@@ -680,11 +680,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   List<OptionTradeType>? _optionTypes;
   String? _optionTypesError;
 
-  /// Own setup in equity or futures only; null until one is picked.
-  String? _instrument;
-  List<ProcessInstrument>? _instruments;
-  String? _instrumentsError;
-
   /// Analysts the process will be linked to once saved.
   late List<ProcessAnalyst> _analysts = widget.process.analystSubscriptions;
   bool _loadingAnalysts = false;
@@ -732,10 +727,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
       _optionTradeType =
           p.optionTradeType ?? OptionTradeType.codeFrom(p.instrument);
       _loadOptionTypes();
-    } else {
-      final saved = p.instrument.trim();
-      _instrument = saved.isEmpty ? null : saved;
-      if (_needsInstrument) _loadInstruments();
     }
 
     // Trades per day: 1 or 2
@@ -751,28 +742,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   }
 
   bool get _isOptions => _segment == 'Options';
-
-  /// Own setup signals are for one index; analysts choose their own.
-  bool get _needsInstrument => !_isOptions && _setupType == 'Own Setup';
-
-  Future<void> _loadInstruments() async {
-    final result = await const ProcessInstrumentService().fetchInstruments(
-      _segment,
-    );
-    if (!mounted) return;
-    setState(() {
-      _instruments = result.data;
-      _instrumentsError = result.ok ? null : result.message;
-    });
-  }
-
-  bool _isSelected(ProcessInstrument item) =>
-      item.code == ProcessInstrument.codeOf(_instrument ?? '');
-
-  void _chooseSetup(String setup) {
-    setState(() => _setupType = setup);
-    if (_needsInstrument && _instruments == null) _loadInstruments();
-  }
 
   Future<void> _loadOptionTypes() async {
     final result = await const ProcessInstrumentService()
@@ -942,10 +911,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
       AppToast.showToast(missing);
       return;
     }
-    if (_needsInstrument && _instrument == null) {
-      AppToast.showToast('Please select an index');
-      return;
-    }
     if (_loadingAnalysts) {
       AppToast.showToast('Please wait while your analysts are checked');
       return;
@@ -981,7 +946,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
           ? null
           : setupType,
       analystSubscriptionIds: analystIds,
-      instrument: _needsInstrument ? _instrument : null,
       optionTradeType: _optionTradeType,
       tradingCapital: cap.toString(),
       tradesPerDay: _tradesPerDay,
@@ -1105,9 +1069,10 @@ class _EditProcessModalState extends State<_EditProcessModal> {
               ),
               const SizedBox(height: 16),
 
-              // 1.5. Trading Setup Type. Not offered once an analyst is
-              // linked, as before.
-              if (!_followsAnalyst) ...[
+              // 1.5. Trading Setup Type. Own setup is not built yet, so only a
+              // process already on it gets the choice, to switch off it.
+              if (!_followsAnalyst &&
+                  widget.process.tradingSetupType == 'own_setup') ...[
                 _buildLabel('Trading Setup', secondaryTextColor),
                 const SizedBox(height: 8),
                 Row(
@@ -1120,7 +1085,7 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                           left: setup == _setupTypes.last ? 8 : 0,
                         ),
                         child: InkWell(
-                          onTap: () => _chooseSetup(setup),
+                          onTap: () => setState(() => _setupType = setup),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             height: 44,
@@ -1182,49 +1147,6 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                     onRetry: () {
                       setState(() => _optionTypesError = null);
                       _loadOptionTypes();
-                    },
-                  ),
-                const SizedBox(height: 16),
-              ],
-
-              // The index the own setup signals are for
-              if (_needsInstrument) ...[
-                _buildLabel('Select Index', secondaryTextColor),
-                const SizedBox(height: 8),
-                if (_instruments != null)
-                  // Rows of three, so a longer list from the API still fits.
-                  for (var row = 0; row < _instruments!.length; row += 3)
-                    Padding(
-                      padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
-                      child: Row(
-                        children: [
-                          for (var i = row; i < row + 3; i++)
-                            Expanded(
-                              child: i < _instruments!.length
-                                  ? _choiceButton(
-                                      label: _instruments![i].name,
-                                      selected: _isSelected(_instruments![i]),
-                                      onTap: () => setState(
-                                        () =>
-                                            _instrument = _instruments![i].name,
-                                      ),
-                                      textColor: primaryTextColor,
-                                      fieldBg: fieldBg,
-                                      borderColor: borderColor,
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                        ],
-                      ),
-                    )
-                else if (_instrumentsError == null)
-                  const AnalystLoadingView(message: 'Loading indices…')
-                else
-                  AnalystErrorView(
-                    message: _instrumentsError!,
-                    onRetry: () {
-                      setState(() => _instrumentsError = null);
-                      _loadInstruments();
                     },
                   ),
                 const SizedBox(height: 16),
