@@ -3,6 +3,11 @@ import 'package:discipline_mind/common/common.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscriptions_screen.dart';
 import 'package:discipline_mind/ui/widgets/app_motion.dart';
 import 'package:discipline_mind/controller/trading_process_controller.dart';
+import 'package:discipline_mind/model/process_instrument_model.dart';
+import 'package:discipline_mind/services/analyst_service.dart';
+import 'package:discipline_mind/services/process_instrument_service.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/add_analyst_subscription_screen.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/widgets/analyst_state_views.dart';
 import 'package:discipline_mind/model/trading_process_model.dart';
 import 'package:discipline_mind/ui/widgets/app_toast.dart';
 import 'package:discipline_mind/services/trading_apps_service.dart';
@@ -302,7 +307,7 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        process.instrument,
+                        _instrumentLabel(process),
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
@@ -632,6 +637,10 @@ class _ProcessDetailScreenState extends State<ProcessDetailScreen> {
     );
   }
 
+  /// The instrument, or for options whether the user buys or sells.
+  String _instrumentLabel(TradingProcessData process) =>
+      OptionTradeType.labelOf(process.optionTradeType) ?? process.instrument;
+
   void _openEditProcessSheet(BuildContext context, TradingProcessData process) {
     showAppModalSheet<void>(
       context: context,
@@ -657,17 +666,27 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   late final TextEditingController _capitalController;
   late String _segment;
   late String _setupType;
-  late String _instrument;
+
+  /// Null until one is picked: a process saved by an older version has an
+  /// option type but no instrument.
+  String? _instrument;
+  String? _optionTradeType;
+
+  InstrumentChoices? _choices;
+  String? _choicesError;
+
+  /// Analysts the process will be linked to once saved.
+  late List<ProcessAnalyst> _analysts = widget.process.analystSubscriptions;
+  bool _loadingAnalysts = false;
+  String? _analystsError;
+
+  /// Drops the answer to a lookup whose selection has since changed.
+  int _analystsRequest = 0;
   late String _tradesPerDay;
   late String _entryTime;
   late String _brokingApp;
 
-  final List<String> _segments = ['Equity', 'Options', 'Futures'];
   final List<String> _setupTypes = ['Zeno AI Signals', 'Own Setup'];
-  static const _optionTypes = ['Option Buying', 'Option Selling'];
-  List<String> get _instrumentChoices =>
-      _optionTypes.contains(_instrument) ? _optionTypes : _instruments;
-  final List<String> _instruments = ['Nifty 50', 'BankNifty', 'Sensex'];
   final List<String> _tradesOptions = ['1', '2'];
 
   /// Bundled brokers plus anything the trading-apps API added.
@@ -701,18 +720,13 @@ class _EditProcessModalState extends State<_EditProcessModal> {
 
     // Instrument matching
     final pInst = p.instrument.trim();
-    final savedOption = _optionTypes.firstWhereOrNull(
-      (type) => type.toLowerCase() == pInst.toLowerCase(),
-    );
-    if (_segment == 'Options' && savedOption != null) {
-      _instrument = savedOption;
-    } else if (pInst.toLowerCase().contains('bank')) {
-      _instrument = 'BankNifty';
-    } else if (pInst.toLowerCase().contains('sensex')) {
-      _instrument = 'Sensex';
-    } else {
-      _instrument = 'Nifty 50';
-    }
+    _optionTradeType = _segment == 'Options'
+        ? p.optionTradeType ?? OptionTradeType.codeFrom(pInst)
+        : null;
+    _instrument = _segment == 'Options'
+        ? OptionTradeType.labelOf(_optionTradeType)
+        : (pInst.isEmpty ? null : pInst);
+    _loadChoices();
 
     // Trades per day: 1 or 2
     _tradesPerDay = (p.tradesPerDay == '1') ? '1' : '2';
@@ -726,6 +740,110 @@ class _EditProcessModalState extends State<_EditProcessModal> {
         brokerForBrokingAppKey(p.brokingApp)?.name ?? p.brokingApp.trim();
   }
 
+  Future<void> _loadChoices() async {
+    final result = await const ProcessInstrumentService().fetch(_segment);
+    if (!mounted) return;
+    setState(() {
+      _choices = result.data;
+      _choicesError = result.ok ? null : result.message;
+      // Same instrument in the API's spelling, so its button shows selected.
+      final code = ProcessInstrument.codeOf(_instrument ?? '');
+      _instrument =
+          _choices?.instruments
+              .firstWhereOrNull((item) => item.code == code)
+              ?.name ??
+          _instrument;
+    });
+  }
+
+  /// The choices in the sheet, saved or not.
+  AnalystSelection get _selection => AnalystSelection(
+    segment: _segment.toLowerCase(),
+    instrument: _instrument,
+    optionTradeType: _optionTradeType,
+  );
+
+  /// Whether the linked analysts may no longer cover the choices.
+  bool get _selectionChanged {
+    final saved = AnalystSelection.fromProcess(widget.process);
+    return saved?.optionTradeType != _optionTradeType ||
+        (_segment != 'Options' &&
+            ProcessInstrument.codeOf(saved?.instrument ?? '') !=
+                ProcessInstrument.codeOf(_instrument ?? ''));
+  }
+
+  void _choose({String? instrument, String? optionTradeType}) {
+    setState(() {
+      _optionTradeType = optionTradeType ?? _optionTradeType;
+      // Options has no instrument; the process holds the type's name.
+      _instrument =
+          instrument ?? OptionTradeType.labelOf(optionTradeType) ?? _instrument;
+    });
+    _refreshAnalysts();
+  }
+
+  /// Works out which analysts fit the choices: the linked ones while those
+  /// are as saved, else the user's subscriptions that cover the new ones.
+  /// [includeSubscribed] also adds the ones just subscribed to.
+  Future<void> _refreshAnalysts({bool includeSubscribed = false}) async {
+    final request = ++_analystsRequest;
+    final linked = _selectionChanged
+        ? const <ProcessAnalyst>[]
+        : widget.process.analystSubscriptions;
+    if (!_selectionChanged && !includeSubscribed) {
+      setState(() {
+        _analysts = linked;
+        _analystsError = null;
+        _loadingAnalysts = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _analysts = linked;
+      _analystsError = null;
+      _loadingAnalysts = true;
+    });
+    final service = AnalystService();
+    final (available, subscriptions) = await (
+      service.fetchAnalysts(selection: _selection),
+      service.fetchSubscriptions(int.tryParse(widget.process.userId) ?? 0),
+    ).wait;
+    if (!mounted || request != _analystsRequest) return;
+
+    setState(() {
+      _loadingAnalysts = false;
+      if (!available.ok || !subscriptions.ok) {
+        _analystsError = available.ok
+            ? subscriptions.message
+            : available.message;
+        return;
+      }
+      final names = {for (final item in available.data!) item.id: item.name};
+      _analysts = [
+        ...linked,
+        for (final item in subscriptions.data!)
+          if (item.isActive &&
+              !item.mitcPending &&
+              names.containsKey(item.analystId) &&
+              !linked.any((saved) => saved.subscriptionId == item.id))
+            ProcessAnalyst(
+              subscriptionId: item.id,
+              analystId: item.analystId,
+              analystName: names[item.analystId]!,
+              subscriptionStatus: item.status,
+            ),
+      ].take(2).toList();
+    });
+  }
+
+  String? get _missingChoice {
+    if (_segment == 'Options' && _optionTradeType == null) {
+      return 'Please choose how to trade options';
+    }
+    return _instrument == null ? 'Please select an instrument' : null;
+  }
+
   @override
   void dispose() {
     _capitalController.dispose();
@@ -737,22 +855,24 @@ class _EditProcessModalState extends State<_EditProcessModal> {
   int get _tradingCapital =>
       int.tryParse(_capitalController.text.trim().replaceAll(',', '')) ?? 0;
 
-  /// Managing analysts happens on the subscriptions screen; the process
-  /// picks up whatever is active there.
-  Future<void> _openAnalystSubscriptions() async {
-    final userId = Common.userData.value?.payload?.id?.toString();
-    if (userId == null || userId.isEmpty) return;
-
+  /// Opens Featured and Search for the analysts available for the choices in
+  /// the sheet, where the user can subscribe to one.
+  Future<void> _findAnalysts() async {
+    final missing = _missingChoice;
+    if (missing != null) {
+      AppToast.showToast(missing);
+      return;
+    }
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => AnalystSubscriptionsScreen(
-          userId: userId,
-          userName: Common.userData.value?.payload?.fullName,
+      MaterialPageRoute<bool>(
+        builder: (_) => AddAnalystSubscriptionScreen(
+          userId: widget.process.userId,
+          selection: _selection,
         ),
       ),
     );
-    if (mounted) await widget.controller.fetchProcess();
+    if (mounted) await _refreshAnalysts(includeSubscribed: true);
   }
 
   int get _maxRiskAmount => (_tradingCapital * 0.02).round();
@@ -802,31 +922,48 @@ class _EditProcessModalState extends State<_EditProcessModal> {
       return;
     }
 
+    final missing = _missingChoice;
+    if (missing != null) {
+      AppToast.showToast(missing);
+      return;
+    }
+    if (_loadingAnalysts) {
+      AppToast.showToast('Please wait while your analysts are checked');
+      return;
+    }
+    if (_analystsError != null) {
+      AppToast.showToast(_analystsError!);
+      return;
+    }
+    if (_followsAnalyst && _selectionChanged && _analysts.isEmpty) {
+      AppToast.showToast('Please choose an analyst for this selection');
+      return;
+    }
+
     final apiBroker = brokingAppKeyForName(_brokingApp);
 
-    // An analyst process keeps its analysts: its type is left alone and the
-    // linked subscriptions are sent back, since omitting them would make the
-    // backend drop the analyst mapping.
-    //
-    // Switching off the analyst setup sends an empty list, which unlinks
-    // them. That is now required: the base setup type and the analyst
-    // selection are independent server side, so changing the type alone would
-    // leave the old analysts attached.
-    final analystIds = _followsAnalyst
-        ? [
-            for (final analyst in widget.process.analystSubscriptions)
-              analyst.subscriptionId,
-          ]
-        : const <int>[];
+    // The list always replaces the process's analysts, so one that does not
+    // cover a changed selection is unlinked by leaving it out.
+    final analystIds = [
+      for (final analyst in _analysts) analyst.subscriptionId,
+    ];
+    final setupType = _setupType == 'Own Setup'
+        ? 'own_setup'
+        : 'zeno_ai_signals';
 
     final success = await widget.controller.editProcess(
       processId: widget.process.id,
+      userId: widget.process.userId,
       tradingSegment: _segment.toLowerCase(),
-      tradingSetupType: _followsAnalyst
+      // Sent only when it changes: the backend refuses the field during
+      // market hours even when it holds the saved value.
+      tradingSetupType:
+          _followsAnalyst || setupType == widget.process.tradingSetupType
           ? null
-          : (_setupType == 'Own Setup' ? 'own_setup' : 'zeno_ai_signals'),
+          : setupType,
       analystSubscriptionIds: analystIds,
-      instrument: _instrument,
+      instrument: _instrument!,
+      optionTradeType: _optionTradeType,
       tradingCapital: cap.toString(),
       tradesPerDay: _tradesPerDay,
       maxRiskPercent: '2',
@@ -913,66 +1050,47 @@ class _EditProcessModalState extends State<_EditProcessModal> {
               // 1. Trading Segment
               _buildLabel('Trading Segment', secondaryTextColor),
               const SizedBox(height: 8),
-              Row(
-                children: _segments.map((seg) {
-                  final selected = _segment == seg;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: seg == _segments.first ? 8 : 0,
-                        left: seg == _segments.last ? 8 : 0,
-                      ),
-                      child: InkWell(
-                        onTap: () => setState(() {
-                          if (seg != 'Options' &&
-                              _optionTypes.contains(_instrument)) {
-                            _instrument = _instruments.first;
-                          }
-                          _segment = seg;
-                        }),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected ? AppColors.primary : fieldBg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: selected ? AppColors.primary : borderColor,
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Text(
-                            seg,
-                            style: TextStyle(
-                              color: selected ? Colors.white : primaryTextColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
+              // Locked: the analyst subscriptions were taken for this segment.
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: fieldBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor, width: 1.2),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _segment,
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 17,
+                      color: secondaryTextColor,
+                    ),
+                  ],
+                ),
               ),
-              // 1.5. Trading Setup Type. An analyst-backed process keeps its
-              // analysts instead; switching type here would unlink them.
-              _buildLabel(
-                _followsAnalyst ? 'Your Analysts' : 'Trading Setup',
-                secondaryTextColor,
+              const SizedBox(height: 6),
+              Text(
+                "The segment can't be changed once the process is created.",
+                style: TextStyle(fontSize: 11.5, color: secondaryTextColor),
               ),
-              const SizedBox(height: 8),
-              if (_followsAnalyst)
-                _AnalystSummaryRow(
-                  analysts: widget.process.analystSubscriptions,
-                  fieldBg: fieldBg,
-                  borderColor: borderColor,
-                  primaryTextColor: primaryTextColor,
-                  secondaryTextColor: secondaryTextColor,
-                  onManage: _openAnalystSubscriptions,
-                )
-              else
+              const SizedBox(height: 16),
+
+              // 1.5. Trading Setup Type. Not offered once an analyst is
+              // linked, as before.
+              if (!_followsAnalyst) ...[
+                _buildLabel('Trading Setup', secondaryTextColor),
+                const SizedBox(height: 8),
                 Row(
                   children: _setupTypes.map((setup) {
                     final selected = _setupType == setup;
@@ -1014,51 +1132,96 @@ class _EditProcessModalState extends State<_EditProcessModal> {
                     );
                   }).toList(),
                 ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
 
-              // 2. Instrument or options trading type
-              _buildLabel(
-                _optionTypes.contains(_instrument)
-                    ? 'Options Trading'
-                    : 'Select Instrument',
-                secondaryTextColor,
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: _instrumentChoices.map((inst) {
-                  final selected = _instrument == inst;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: InkWell(
-                        onTap: () => setState(() => _instrument = inst),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected ? AppColors.primary : fieldBg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: selected ? AppColors.primary : borderColor,
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Text(
-                            inst,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: selected ? Colors.white : primaryTextColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
+              // 2. Buying or selling for options, the instrument for the rest
+              if (_choices == null)
+                _choicesError == null
+                    ? const AnalystLoadingView(message: 'Loading choices…')
+                    : AnalystErrorView(
+                        message: _choicesError!,
+                        onRetry: () {
+                          setState(() => _choicesError = null);
+                          _loadChoices();
+                        },
+                      )
+              else ...[
+                if (_choices!.optionTradeTypes.isNotEmpty) ...[
+                  _buildLabel('Options Trading', secondaryTextColor),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final type in _choices!.optionTradeTypes)
+                        Expanded(
+                          child: _choiceButton(
+                            label: type.name,
+                            selected: _optionTradeType == type.code,
+                            onTap: () => _choose(optionTradeType: type.code),
+                            textColor: primaryTextColor,
+                            fieldBg: fieldBg,
+                            borderColor: borderColor,
                           ),
                         ),
-                      ),
+                    ],
+                  ),
+                ] else ...[
+                  _buildLabel('Select Instrument', secondaryTextColor),
+                  const SizedBox(height: 8),
+                ],
+                // Rows of three, so a longer list from the API still fits.
+                for (
+                  var start = 0;
+                  _segment != 'Options' && start < _choices!.instruments.length;
+                  start += 3
+                )
+                  Padding(
+                    padding: EdgeInsets.only(top: start == 0 ? 0 : 8),
+                    child: Row(
+                      children: [
+                        for (var i = start; i < start + 3; i++)
+                          Expanded(
+                            child: i < _choices!.instruments.length
+                                ? _choiceButton(
+                                    label: _choices!.instruments[i].name,
+                                    selected:
+                                        _instrument ==
+                                        _choices!.instruments[i].name,
+                                    onTap: () => _choose(
+                                      instrument: _choices!.instruments[i].name,
+                                    ),
+                                    textColor: primaryTextColor,
+                                    fieldBg: fieldBg,
+                                    borderColor: borderColor,
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
                     ),
-                  );
-                }).toList(),
-              ),
+                  ),
+              ],
+              const SizedBox(height: 16),
+
+              // 2.5. Analysts available for the choices above
+              _buildLabel('Your Analysts', secondaryTextColor),
+              const SizedBox(height: 8),
+              if (_loadingAnalysts)
+                const AnalystLoadingView(message: 'Checking your analysts…')
+              else if (_analystsError != null)
+                AnalystErrorView(
+                  message: _analystsError!,
+                  onRetry: () => _refreshAnalysts(includeSubscribed: true),
+                )
+              else
+                _AnalystSummaryRow(
+                  analysts: _analysts,
+                  fieldBg: fieldBg,
+                  borderColor: borderColor,
+                  primaryTextColor: primaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
+                  onManage: _findAnalysts,
+                  actionLabel: 'Find analysts',
+                ),
               const SizedBox(height: 16),
 
               // 3. Trading Capital (₹)
@@ -1290,6 +1453,44 @@ class _EditProcessModalState extends State<_EditProcessModal> {
     );
   }
 
+  Widget _choiceButton({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    required Color textColor,
+    required Color fieldBg,
+    required Color borderColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : fieldBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? AppColors.primary : borderColor,
+              width: 1.2,
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? Colors.white : textColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLabel(String text, Color color) {
     return Text(
       text,
@@ -1313,6 +1514,7 @@ class _AnalystSummaryRow extends StatelessWidget {
     required this.primaryTextColor,
     required this.secondaryTextColor,
     required this.onManage,
+    this.actionLabel = 'Change',
   });
 
   final List<ProcessAnalyst> analysts;
@@ -1321,6 +1523,7 @@ class _AnalystSummaryRow extends StatelessWidget {
   final Color primaryTextColor;
   final Color secondaryTextColor;
   final VoidCallback onManage;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1349,7 +1552,11 @@ class _AnalystSummaryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  names.isEmpty ? 'Analyst subscription' : names.join(' • '),
+                  analysts.isEmpty
+                      ? 'No analyst for this selection'
+                      : names.isEmpty
+                      ? 'Analyst subscription'
+                      : names.join(' • '),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -1358,7 +1565,7 @@ class _AnalystSummaryRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${names.length} of 2 analysts linked to this process',
+                  '${analysts.length} of 2 analysts linked to this process',
                   style: TextStyle(fontSize: 11.5, color: secondaryTextColor),
                 ),
               ],
@@ -1371,9 +1578,9 @@ class _AnalystSummaryRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               minimumSize: const Size(0, 36),
             ),
-            child: const Text(
-              'Change',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            child: Text(
+              actionLabel,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
           ),
         ],

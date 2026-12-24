@@ -2,30 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../analyst_theme.dart';
 
-/// The two prices every analyst surface quotes: the introductory rate the
-/// first cycle is billed at, and the rate from the next one on.
-///
-/// Both read the same until the API reports a separate renewal price, which
-/// is deliberate — the rows are what the user is promised, so they are shown
-/// even while the amounts match.
+/// The analyst's one monthly fee, and that it does not renew by itself.
 class AnalystPriceBlock extends StatelessWidget {
   const AnalystPriceBlock({
     super.key,
-    required this.introLabel,
-    required this.renewalLabel,
+    required this.feeLabel,
     this.dense = false,
-    this.showIcons = false,
+    this.showIcon = false,
   });
 
   /// e.g. "₹199 / Month".
-  final String introLabel;
-  final String renewalLabel;
+  final String feeLabel;
 
   /// Tighter type and padding, for the analyst cards.
   final bool dense;
 
-  /// Calendar icons in front of each row, as on the profile.
-  final bool showIcons;
+  /// Calendar icon in front of the fee, as on the profile.
+  final bool showIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -42,92 +35,50 @@ class AnalystPriceBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _PriceRow(
-            caption: 'Intro:',
-            value: introLabel,
-            dense: dense,
-            showIcon: showIcons,
-            emphasised: true,
+          Row(
+            children: [
+              if (showIcon) ...[
+                const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 18,
+                  color: AnalystTheme.purple,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                child: Text(
+                  'Monthly Fee:',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AnalystTheme.fontFamily,
+                    fontSize: dense ? 11.5 : 13,
+                    fontWeight: FontWeight.w500,
+                    color: AnalystTheme.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                feeLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AnalystTheme.fontFamily,
+                  fontSize: dense ? 12.5 : 15,
+                  fontWeight: FontWeight.w700,
+                  color: AnalystTheme.purple,
+                ),
+              ),
+            ],
           ),
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: dense ? 5 : 7),
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: AnalystTheme.statDivider,
-            ),
-          ),
-          _PriceRow(
-            caption: 'Next Month Onwards:',
-            value: renewalLabel,
-            dense: dense,
-            showIcon: showIcons,
-            emphasised: false,
+          const SizedBox(height: 4),
+          Text(
+            'Pay once for 1 month. No auto-renewal.',
+            style: AnalystTheme.caption.copyWith(fontSize: dense ? 11 : 12),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PriceRow extends StatelessWidget {
-  const _PriceRow({
-    required this.caption,
-    required this.value,
-    required this.dense,
-    required this.showIcon,
-    required this.emphasised,
-  });
-
-  final String caption;
-  final String value;
-  final bool dense;
-  final bool showIcon;
-
-  /// The intro rate is what the user pays today, so it carries the weight.
-  final bool emphasised;
-
-  @override
-  Widget build(BuildContext context) {
-    final captionSize = dense ? 11.5 : 13.0;
-    final valueSize = dense ? 12.5 : 15.0;
-
-    return Row(
-      children: [
-        if (showIcon) ...[
-          Icon(
-            Icons.calendar_month_rounded,
-            size: dense ? 15 : 18,
-            color: emphasised ? AnalystTheme.purple : AnalystTheme.muted,
-          ),
-          SizedBox(width: dense ? 7 : 10),
-        ],
-        Flexible(
-          child: Text(
-            caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AnalystTheme.fontFamily,
-              fontSize: captionSize,
-              fontWeight: FontWeight.w500,
-              color: emphasised ? AnalystTheme.ink : AnalystTheme.body,
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: AnalystTheme.fontFamily,
-            fontSize: valueSize,
-            fontWeight: FontWeight.w700,
-            color: AnalystTheme.purple,
-          ),
-        ),
-      ],
     );
   }
 }

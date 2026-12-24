@@ -122,6 +122,9 @@ class TradingProcessController extends GetxController {
     /// and is changed through [analystSubscriptionIds].
     String? tradingSetupType,
     required String instrument,
+
+    /// `option_buying` or `option_selling`; null outside options.
+    String? optionTradeType,
     required String tradingCapital,
     required String tradesPerDay,
     required String maxRiskPercent,
@@ -161,6 +164,7 @@ class TradingProcessController extends GetxController {
         'trading_segment': tradingSegment.toLowerCase(),
         if (tradingSetupType != null) 'trading_setup_type': tradingSetupType,
         'instrument': instrument,
+        if (optionTradeType != null) 'option_trade_type': optionTradeType,
         'trading_capital': tradingCapital,
         'trades_per_day': tradesPerDay,
         'max_risk_percent': maxRiskPercent,

@@ -58,6 +58,7 @@ static const String _phase5Url = _baseUrl;
       'user/verify-otp',
       'user/register',
       'user/login',
+      'process/instruments',
       'process/setup',
       'process/fetch',
       'process/edit',

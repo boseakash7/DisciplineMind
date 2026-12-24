@@ -90,6 +90,9 @@ class TradingProcessData {
   final String userId;
   final String tradingSegment;
   final String instrument;
+
+  /// `option_buying` or `option_selling`; null outside the options segment.
+  final String? optionTradeType;
   final String tradingCapital;
   final String tradesPerDay;
   final String maxRiskPercent;
@@ -129,6 +132,7 @@ class TradingProcessData {
     required this.userId,
     required this.tradingSegment,
     required this.instrument,
+    this.optionTradeType,
     required this.tradingCapital,
     required this.tradesPerDay,
     required this.maxRiskPercent,
@@ -155,6 +159,7 @@ class TradingProcessData {
       userId: json['user_id']?.toString() ?? '',
       tradingSegment: json['trading_segment']?.toString() ?? '',
       instrument: json['instrument']?.toString() ?? '',
+      optionTradeType: json['option_trade_type']?.toString(),
       tradingCapital: json['trading_capital']?.toString() ?? '0',
       tradesPerDay: json['trades_per_day']?.toString() ?? '1',
       maxRiskPercent: json['max_risk_percent']?.toString() ?? '0',
@@ -192,6 +197,7 @@ class TradingProcessData {
     'user_id': userId,
     'trading_segment': tradingSegment,
     'instrument': instrument,
+    if (optionTradeType != null) 'option_trade_type': optionTradeType,
     'trading_capital': tradingCapital,
     'trades_per_day': tradesPerDay,
     'max_risk_percent': maxRiskPercent,
@@ -221,6 +227,7 @@ class TradingProcessData {
     String? userId,
     String? tradingSegment,
     String? instrument,
+    String? optionTradeType,
     String? tradingCapital,
     String? tradesPerDay,
     String? maxRiskPercent,
@@ -245,6 +252,7 @@ class TradingProcessData {
       userId: userId ?? this.userId,
       tradingSegment: tradingSegment ?? this.tradingSegment,
       instrument: instrument ?? this.instrument,
+      optionTradeType: optionTradeType ?? this.optionTradeType,
       tradingCapital: tradingCapital ?? this.tradingCapital,
       tradesPerDay: tradesPerDay ?? this.tradesPerDay,
       maxRiskPercent: maxRiskPercent ?? this.maxRiskPercent,

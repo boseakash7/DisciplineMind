@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
 
 import '../model/analyst_models.dart';
+import '../model/process_instrument_model.dart';
+import '../services/analyst_checkout.dart';
 import '../services/analyst_service.dart';
+import '../services/mitc_signer.dart';
 import 'analyst_follow_actions.dart';
 import 'credits_controller.dart';
 
@@ -39,16 +44,47 @@ class AnalystSubscriptionController extends GetxController
     required this.userId,
     AnalystService? service,
     this.subscriptionLimit = maxActiveSubscriptions,
-    this.showMitcBeforePayment = true,
-  }) : _service = service ?? AnalystService();
+    this.requiresSelection = false,
+    AnalystSelection? selection,
+    AnalystCheckout? checkout,
+    MitcSigner? signer,
+  }) : _service = service ?? AnalystService(),
+       _checkout = checkout ?? AnalystCheckout(),
+       _signer = signer ?? MitcSigner(),
+       _selection = selection;
 
   /// Application user id, as carried by the setup flow.
   final String userId;
 
-  /// Local default until the backend supplies the order for this journey.
-  final bool showMitcBeforePayment;
+  /// Order of the MITC and the payment, set per analyst by the backend. Fixed
+  /// when the journey begins, so a change made meanwhile cannot skip the MITC.
+  bool _mitcBeforePayment = true;
+  bool get showMitcBeforePayment => _mitcBeforePayment;
+
+  /// Whether the chosen analyst's MITC is signed on Digio. The profile is the
+  /// fresher answer, when it was loaded.
+  bool get mitcSignRequired {
+    final analyst = selectedAnalyst.value;
+    final details = analystDetails.value?.analyst;
+    return (details != null && details.id == analyst?.id ? details : analyst)
+            ?.mitcSignRequired ??
+        false;
+  }
 
   final AnalystService _service;
+  final AnalystCheckout _checkout;
+  final MitcSigner _signer;
+
+  /// Set by the setup flow, which asks for the segment and instrument first:
+  /// no analyst is loaded until [setSelection] says what they must cover.
+  final bool requiresSelection;
+
+  /// Limits the directory to analysts available for this selection. Null
+  /// lists everyone.
+  AnalystSelection? _selection;
+
+  /// Drops the answer to a request whose selection has since changed.
+  int _analystsRequest = 0;
 
   /// How many analysts this journey may end with. The setup flow passes 1 —
   /// a second analyst is added later from My Analyst Subscriptions — while
@@ -99,21 +135,67 @@ class AnalystSubscriptionController extends GetxController
   final searchSelected = false.obs;
   final searchQuery = ''.obs;
 
-  List<Analyst> get searchResults {
-    final query = searchQuery.value.trim().toLowerCase();
-    if (query.isEmpty) return const [];
-    return analysts
-        .where(
-          (analyst) =>
-              analyst.name.toLowerCase().contains(query) ||
-              analyst.sebiRegistrationNo.toLowerCase().contains(query),
-        )
-        .toList();
+  final searchResults = <Analyst>[].obs;
+  final isSearching = false.obs;
+  final searchError = ''.obs;
+
+  static const Duration _searchDelay = Duration(milliseconds: 350);
+  Timer? _searchTimer;
+
+  /// Drops the answer to a search whose text has since changed.
+  int _searchRequest = 0;
+
+  /// The analysts shown under Featured Research Analysts.
+  List<Analyst> get featuredAnalysts => [
+    for (final analyst in analysts)
+      if (analyst.isFeatured) analyst,
+  ];
+
+  /// Why the featured list is empty.
+  String get featuredError => analystsError.value.isEmpty
+      ? 'No featured analysts for your selection yet. '
+            'Go back and use Search to find one.'
+      : analystsError.value;
+
+  /// Searches on the backend once the user pauses typing.
+  void search(String text) {
+    _searchTimer?.cancel();
+    _searchRequest++;
+    searchQuery.value = text;
+    searchResults.clear();
+    searchError.value = '';
+    isSearching.value = text.trim().isNotEmpty;
+    if (isSearching.value) _searchTimer = Timer(_searchDelay, runSearch);
+  }
+
+  Future<void> runSearch() async {
+    final query = searchQuery.value.trim();
+    if (query.isEmpty) return;
+    final request = ++_searchRequest;
+    isSearching.value = true;
+    searchError.value = '';
+    final result = await _service.fetchAnalysts(
+      selection: _selection,
+      query: query,
+    );
+    if (request != _searchRequest) return;
+    isSearching.value = false;
+    if (result.ok) {
+      searchResults.assignAll(result.data ?? const <Analyst>[]);
+    } else {
+      searchError.value = result.message;
+    }
+  }
+
+  @override
+  void onClose() {
+    _searchTimer?.cancel();
+    super.onClose();
   }
 
   void openDiscovery() {
     searchSelected.value = false;
-    searchQuery.value = '';
+    search('');
     stage.value = AnalystSubscriptionStage.discovery;
   }
 
@@ -160,25 +242,45 @@ class AnalystSubscriptionController extends GetxController
 
   bool get hasSelection => selectedAnalyst.value != null;
 
-  bool get isSubscribed => activeSubscriptions.isNotEmpty;
+  /// Active subscriptions to analysts available for the current selection.
+  /// One the user holds for some other instrument does not count here.
+  List<AnalystSubscription> get journeySubscriptions => _selection == null
+      ? activeSubscriptions
+      : [
+          for (final item in activeSubscriptions)
+            if (_analystById(item.analystId) != null) item,
+        ];
+
+  bool get isSubscribed => activeSubscriptionIds.isNotEmpty;
+
+  /// Whether [analyst] was paid for but its MITC is still to be accepted.
+  bool isMitcPending(Analyst analyst) =>
+      _subscriptionForAnalyst(analyst.id)?.mitcPending ?? false;
 
   /// Whether this journey has room for one more analyst.
-  bool get canSubscribeToMore => activeSubscriptions.length < subscriptionLimit;
+  bool get canSubscribeToMore =>
+      journeySubscriptions.length < subscriptionLimit &&
+      activeSubscriptions.length < maxActiveSubscriptions;
 
   /// True when the account could hold another analyst even though this
   /// journey will not add it — the setup flow, which stops at one.
   bool get canSubscribeToMoreLater =>
       activeSubscriptions.length < maxActiveSubscriptions;
 
-  /// Ids to send as `analyst_subscription_ids` when saving the process.
+  /// Ids to send as `analyst_subscription_ids` when saving the process. One
+  /// whose MITC is not accepted yet is left out.
   List<int> get activeSubscriptionIds => [
-    for (final item in activeSubscriptions) item.id,
+    for (final item in journeySubscriptions)
+      if (!item.mitcPending) item.id,
   ];
 
   int get platformFeeTokens =>
       selectedPackage.value?.aiTokensRequired ??
       justActivated.value?.aiTokensRequired ??
       0;
+
+  /// Whether the fee is paid through Razorpay before activation.
+  bool get paymentRequired => analystDetails.value?.paymentRequired ?? false;
 
   bool get hasEnoughTokens => tokenBalance.value >= platformFeeTokens;
 
@@ -225,12 +327,31 @@ class AnalystSubscriptionController extends GetxController
 
   // ------------------------------------------------------------- data loads
 
+  /// Limits the directory to analysts available for [selection]. A changed
+  /// selection clears the previous analysts before the new ones load, so one
+  /// that does not cover it is never shown.
+  Future<void> setSelection(AnalystSelection selection) async {
+    if (_selection == selection &&
+        (isLoadingAnalysts.value || analysts.isNotEmpty)) {
+      return;
+    }
+    _selection = selection;
+    analysts.clear();
+    selectedAnalyst.value = null;
+    analystDetails.value = null;
+    selectedPackage.value = null;
+    openDiscovery();
+    await loadAnalysts();
+  }
+
   Future<void> loadAnalysts() async {
-    if (isLoadingAnalysts.value) return;
+    if (requiresSelection && _selection == null) return;
+    final request = ++_analystsRequest;
     isLoadingAnalysts.value = true;
     analystsError.value = '';
     try {
-      final result = await _service.fetchAnalysts();
+      final result = await _service.fetchAnalysts(selection: _selection);
+      if (request != _analystsRequest) return;
       if (!result.ok) {
         analystsError.value = result.message;
         return;
@@ -240,7 +361,10 @@ class AnalystSubscriptionController extends GetxController
       analysts.assignAll(list);
 
       if (list.isEmpty) {
-        analystsError.value = 'No analysts are available right now.';
+        analystsError.value = _selection == null
+            ? 'No analysts are available right now.'
+            : 'No analysts are available for your selection yet. '
+                  'Go back to choose a different one.';
         return;
       }
 
@@ -251,7 +375,7 @@ class AnalystSubscriptionController extends GetxController
           ? list.first
           : (_analystById(current.id) ?? current);
     } finally {
-      isLoadingAnalysts.value = false;
+      if (request == _analystsRequest) isLoadingAnalysts.value = false;
     }
   }
 
@@ -308,20 +432,35 @@ class AnalystSubscriptionController extends GetxController
   /// rejected, or null when the selection went through.
   String? selectAnalyst(Analyst analyst) {
     if (!canSubscribeToMore && !isSubscribedTo(analyst)) {
-      return subscriptionLimit == 1
+      return subscriptionLimit == 1 && journeySubscriptions.isNotEmpty
           ? 'You can follow one analyst while setting up. Add another later '
                 'from My Analyst Subscriptions.'
           : 'You can subscribe to a maximum of '
-                '$subscriptionLimit analysts.';
+                '$maxActiveSubscriptions analysts.';
     }
 
+    // A search result counts as available even if the full list never loaded.
+    if (_analystById(analyst.id) == null) analysts.add(analyst);
     selectedAnalyst.value = analyst;
     analystDetails.value = null;
     selectedPackage.value = null;
     return null;
   }
 
-  void selectPackage(AnalystPackage package) => selectedPackage.value = package;
+  /// Opens the profile of an analyst whose month has ended, to buy it again.
+  /// Returns why it cannot be bought, or null.
+  Future<String?> startRenewal(int analystId) async {
+    await Future.wait([loadAnalysts(), loadActiveSubscriptions()]);
+    final analyst = _analystById(analystId);
+    if (analyst == null) {
+      return analystsError.value.isNotEmpty
+          ? analystsError.value
+          : 'This analyst is not available for your current trading process.';
+    }
+    final rejected = selectAnalyst(analyst);
+    if (rejected == null) await openProfile();
+    return rejected;
+  }
 
   Future<void> openProfile() async {
     final analyst = selectedAnalyst.value;
@@ -336,6 +475,7 @@ class AnalystSubscriptionController extends GetxController
         selectedPackage.value == null) {
       return;
     }
+    _mitcBeforePayment = selectedAnalyst.value?.mitcBeforePayment ?? true;
     if (showMitcBeforePayment) {
       stage.value = AnalystSubscriptionStage.terms;
       return;
@@ -343,13 +483,77 @@ class AnalystSubscriptionController extends GetxController
     await _openFeeReview();
   }
 
-  Future<void> acceptTerms() async {
-    if (stage.value != AnalystSubscriptionStage.terms) return;
+  /// Returns to the MITC of an analyst the user paid for but left before
+  /// accepting.
+  void resumeMitc(Analyst analyst) {
+    justActivated.value = _subscriptionForAnalyst(analyst.id);
+    _mitcBeforePayment = false;
+    stage.value = AnalystSubscriptionStage.terms;
+  }
+
+  /// Returns an error message to show, or null once the MITC is accepted.
+  Future<String?> acceptTerms() async {
+    if (stage.value != AnalystSubscriptionStage.terms) return null;
+    if (isProcessingPayment.value) return null;
+
+    isProcessingPayment.value = true;
+    try {
+      final error = await _signMitc() ?? await _acceptPaidMitc();
+      if (error != null) return error;
+    } finally {
+      isProcessingPayment.value = false;
+    }
+
     if (showMitcBeforePayment) {
       await _openFeeReview();
     } else {
       stage.value = AnalystSubscriptionStage.activated;
     }
+    return null;
+  }
+
+  /// Has the MITC signed on Digio when this analyst needs that. A signature
+  /// that is already there, for example from last month, is used again.
+  Future<String?> _signMitc() async {
+    final analyst = selectedAnalyst.value;
+    if (analyst == null || !mitcSignRequired) return null;
+    final id = _numericUserId;
+    if (id == null) return 'Please sign in again to sign the MITC.';
+
+    final started = await _service.signMitc(userId: id, analystId: analyst.id);
+    if (!started.ok) return started.message;
+    if (started.data!.signed) return null;
+    if (started.data!.signUrl == null)
+      return 'Could not open the signing page.';
+
+    await _signer.open(started.data!);
+    final checked = await _service.signMitc(
+      userId: id,
+      analystId: analyst.id,
+      check: true,
+    );
+    if (!checked.ok) return checked.message;
+    return checked.data!.signed
+        ? null
+        : 'The MITC is not signed yet. If you just signed it, try again in a '
+              'moment.';
+  }
+
+  /// Payment first: finishes the subscription that was waiting for the MITC.
+  Future<String?> _acceptPaidMitc() async {
+    if (showMitcBeforePayment) return null;
+    final subscription = justActivated.value;
+    final id = _numericUserId;
+    if (subscription == null || id == null) {
+      return 'Please sign in again to accept the MITC.';
+    }
+    final result = await _service.acceptMitc(
+      userId: id,
+      subscriptionId: subscription.id,
+    );
+    if (!result.ok) return result.message;
+    _rememberSubscription(subscription.copyWith(mitcPending: false));
+    return null;
   }
 
   Future<void> _openFeeReview() async {
@@ -373,7 +577,7 @@ class AnalystSubscriptionController extends GetxController
       case AnalystSubscriptionStage.discovery:
         return false;
       case AnalystSubscriptionStage.search:
-        searchQuery.value = '';
+        search('');
         stage.value = AnalystSubscriptionStage.discovery;
         return true;
       case AnalystSubscriptionStage.selection:
@@ -423,14 +627,21 @@ class AnalystSubscriptionController extends GetxController
 
     isProcessingPayment.value = true;
     try {
-      final result = await _service.subscribe(
-        userId: id,
-        analystId: analyst.id,
-        packageId: package.id,
-      );
-      if (!result.ok) return result.message;
-
-      final receipt = result.data!;
+      final AnalystSubscriptionReceipt receipt;
+      if (paymentRequired) {
+        final (paid, error) = await _pay(id, analyst, package);
+        if (paid == null) return error;
+        receipt = paid;
+      } else {
+        final result = await _service.subscribe(
+          userId: id,
+          analystId: analyst.id,
+          packageId: package.id,
+          mitcAccepted: showMitcBeforePayment,
+        );
+        if (!result.ok) return result.message;
+        receipt = result.data!;
+      }
       _rememberSubscription(receipt.subscription);
       if (receipt.analyst != null) selectedAnalyst.value = receipt.analyst;
       if (receipt.package != null) selectedPackage.value = receipt.package;
@@ -456,6 +667,42 @@ class AnalystSubscriptionController extends GetxController
       isProcessingPayment.value = false;
     }
   }
+
+  /// One payment for one month. The order is looked up again on every try, so
+  /// a payment whose confirmation was lost is found instead of charged twice.
+  Future<(AnalystSubscriptionReceipt?, String?)> _pay(
+    int userId,
+    Analyst analyst,
+    AnalystPackage package,
+  ) async {
+    final created = await _service.createOrder(
+      userId: userId,
+      analystId: analyst.id,
+      packageId: package.id,
+      mitcAccepted: showMitcBeforePayment,
+    );
+    if (!created.ok) return (null, created.message);
+    final order = created.data!.order;
+    if (order == null) return (created.data!.receipt, _unconfirmed);
+
+    final checkout = await _checkout.pay(order);
+    if (checkout.error != null) return (null, checkout.error);
+
+    final verified = await _service.verifyOrder(
+      userId: userId,
+      razorpayOrderId: order.razorpayOrderId,
+      razorpayPaymentId: checkout.paymentId,
+      razorpaySignature: checkout.signature,
+    );
+    return (
+      verified.data?.receipt,
+      verified.data?.refundMessage ?? _unconfirmed,
+    );
+  }
+
+  static const String _unconfirmed =
+      'We could not confirm your payment yet. Tap Pay again in a moment: if it '
+      'went through, you will not be charged twice.';
 
   // ------------------------------------------------------------ token wallet
 

@@ -15,6 +15,7 @@ class SubscriptionHistoryCard extends StatelessWidget {
     this.analyst,
     this.onToggleFollow,
     this.isFollowBusy = false,
+    this.onRenew,
   });
 
   final AnalystSubscription subscription;
@@ -29,6 +30,9 @@ class SubscriptionHistoryCard extends StatelessWidget {
   final VoidCallback? onToggleFollow;
 
   final bool isFollowBusy;
+
+  /// Buys another month. Null hides the button.
+  final VoidCallback? onRenew;
 
   String get _name =>
       analyst?.name ?? subscription.analystName ?? 'Your analyst';
@@ -91,6 +95,29 @@ class SubscriptionHistoryCard extends StatelessWidget {
               _StatusPill(active: active),
             ],
           ),
+          if (onRenew != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: onRenew,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AnalystTheme.purple,
+                  side: const BorderSide(color: AnalystTheme.purple),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Renew for 1 Month',
+                  style: TextStyle(
+                    fontFamily: AnalystTheme.fontFamily,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (showFollowControl) ...[
             if (!following) ...[
               const SizedBox(height: 12),

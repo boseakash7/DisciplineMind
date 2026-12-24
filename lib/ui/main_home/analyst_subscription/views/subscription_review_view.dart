@@ -19,6 +19,7 @@ class SubscriptionReviewView extends StatelessWidget {
     required this.package,
     required this.tokenBalance,
     required this.hasEnoughTokens,
+    required this.paymentRequired,
     required this.isProcessing,
     required this.onPurchaseTokens,
     required this.onConfirm,
@@ -30,6 +31,7 @@ class SubscriptionReviewView extends StatelessWidget {
   final AnalystPackage package;
   final int tokenBalance;
   final bool hasEnoughTokens;
+  final bool paymentRequired;
   final bool isProcessing;
   final VoidCallback onPurchaseTokens;
   final VoidCallback onConfirm;
@@ -45,9 +47,9 @@ class SubscriptionReviewView extends StatelessWidget {
       title: 'Review Subscription',
       subtitle: 'Confirm your subscription details',
       footer: AnalystPrimaryButton(
-        label: hasEnoughTokens
-            ? 'Confirm Subscription'
-            : 'Pay Advisory Fee ${package.priceLabel}',
+        label: paymentRequired || !hasEnoughTokens
+            ? 'Pay Advisory Fee ${package.priceLabel}'
+            : 'Confirm Subscription',
         icon: Icons.lock_rounded,
         isBusy: isProcessing,
         onTap: onConfirm,
@@ -60,10 +62,7 @@ class SubscriptionReviewView extends StatelessWidget {
           title: 'Advisory Fee\n(Research Analyst)',
           note: period.isEmpty ? '(${package.name})' : '($period)',
           amount: package.priceLabel,
-          // The intro rate is what is charged today; say what follows it.
-          footnote:
-              'Intro price for the first cycle · '
-              'Next month onwards ${package.renewalRateLabel}',
+          footnote: 'One-time payment for 1 month · No auto-renewal',
         ),
         SubscriptionFeeTile(
           icon: Icons.account_balance_wallet_outlined,

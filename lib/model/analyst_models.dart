@@ -71,9 +71,11 @@ class Analyst {
     required this.researchFocus,
     required this.currency,
     this.mitcUrl,
+    this.isFeatured = true,
+    this.mitcBeforePayment = true,
+    this.mitcSignRequired = false,
     this.profileImage,
     this.startingPrice,
-    this.renewalPrice,
     this.about,
     this.tradingStyle,
     this.marketsCovered,
@@ -93,11 +95,11 @@ class Analyst {
           ? 'INR'
           : _asString(json['currency']),
       mitcUrl: _asStringOrNull(json['mitc_pdf_url'] ?? json['mitc_url']),
+      isFeatured: _asBool(json['is_featured'], fallback: true),
+      mitcBeforePayment: _asBool(json['mitc_before_payment'], fallback: true),
+      mitcSignRequired: _asBool(json['mitc_sign_required'], fallback: false),
       profileImage: _asStringOrNull(json['profile_image']),
       startingPrice: _asIntOrNull(json['starting_price']),
-      renewalPrice:
-          _asIntOrNull(json['renewal_price']) ??
-          _asIntOrNull(json['next_month_price']),
       about: _asStringOrNull(json['about']),
       tradingStyle: _asStringOrNull(json['trading_style']),
       marketsCovered: _asStringOrNull(json['markets_covered']),
@@ -114,17 +116,23 @@ class Analyst {
   final String researchFocus;
   final String currency;
 
-  /// Absolute image URL, or null while the analyst has no portrait.
   final String? mitcUrl;
+
+  /// Listed under Featured Research Analysts.
+  final bool isFeatured;
+
+  /// Whether the MITC is accepted before paying (true) or after it.
+  final bool mitcBeforePayment;
+
+  /// Whether the MITC is signed on Digio, not only ticked.
+  final bool mitcSignRequired;
+
+  /// Absolute image URL, or null while the analyst has no portrait.
   final String? profileImage;
 
   /// Cheapest package price; only present in the list response. This is the
   /// introductory price, i.e. what the first billing cycle costs.
   final int? startingPrice;
-
-  /// Price from the second billing cycle on. The API has no field for it
-  /// yet, so it stays null and the renewal row repeats the intro price.
-  final int? renewalPrice;
 
   final String? about;
   final String? tradingStyle;
@@ -136,25 +144,10 @@ class Analyst {
   String? get startingPriceLabel =>
       startingPrice == null ? null : _money(startingPrice!, currency);
 
-  /// Fee chip on the analyst card, e.g. "₹199 / month". The list endpoint
-  /// sends no billing period and every package is monthly in this phase;
-  /// the exact period comes from the package on the profile screen.
-  String? get startingRateLabel {
-    final price = startingPriceLabel;
-    return price == null ? null : '$price / month';
-  }
-
-  /// First billing cycle, e.g. "₹199 / Month".
-  String? get introRateLabel {
+  /// The monthly fee, e.g. "₹199 / Month".
+  String? get monthlyFeeLabel {
     final price = startingPriceLabel;
     return price == null ? null : '$price / Month';
-  }
-
-  /// Every cycle after the first. Equal to [introRateLabel] until the API
-  /// reports a separate renewal price.
-  String? get renewalRateLabel {
-    final amount = renewalPrice ?? startingPrice;
-    return amount == null ? null : '${_money(amount, currency)} / Month';
   }
 }
 
@@ -171,7 +164,6 @@ class AnalystPackage {
     required this.currency,
     required this.aiTokensRequired,
     required this.validityDays,
-    this.renewalPrice,
   });
 
   factory AnalystPackage.fromJson(Map<String, dynamic> json) {
@@ -187,9 +179,6 @@ class AnalystPackage {
           : _asString(json['currency']),
       aiTokensRequired: _asInt(json['ai_tokens_required']),
       validityDays: _asInt(json['validity_days']),
-      renewalPrice:
-          _asIntOrNull(json['renewal_price']) ??
-          _asIntOrNull(json['next_month_price']),
     );
   }
 
@@ -199,21 +188,13 @@ class AnalystPackage {
   final String name;
   final String description;
 
-  /// Rupees, not paise. This is the introductory price — what the first
-  /// billing cycle costs.
+  /// Rupees, not paise. Paid once for one month.
   final int price;
   final String currency;
   final int aiTokensRequired;
   final int validityDays;
 
-  /// Price from the second billing cycle on, when the API reports one.
-  final int? renewalPrice;
-
   String get priceLabel => _money(price, currency);
-
-  /// What the subscription costs once the intro cycle ends. Equal to
-  /// [priceLabel] until the API carries a separate renewal price.
-  String get renewalPriceLabel => _money(renewalPrice ?? price, currency);
 
   String get periodLabel {
     if (validityDays <= 0) return '';
@@ -222,25 +203,12 @@ class AnalystPackage {
     return months == 1 ? '1 Month' : '$months Months';
   }
 
-  /// The fee as a rate, e.g. "₹199 / month" or "₹499 / 3 months".
+  /// e.g. "₹199 / Month".
   String get rateLabel {
     if (validityDays <= 0) return priceLabel;
-    if (validityDays % 30 != 0) return '$priceLabel / $validityDays days';
+    if (validityDays % 30 != 0) return '$priceLabel / $validityDays Days';
     final months = validityDays ~/ 30;
-    return months == 1 ? '$priceLabel / month' : '$priceLabel / $months months';
-  }
-
-  /// First billing cycle as a rate, e.g. "₹199 / Month".
-  String get introRateLabel => _rateLabelFor(priceLabel);
-
-  /// Every cycle after the first.
-  String get renewalRateLabel => _rateLabelFor(renewalPriceLabel);
-
-  String _rateLabelFor(String amount) {
-    if (validityDays <= 0) return amount;
-    if (validityDays % 30 != 0) return '$amount / $validityDays Days';
-    final months = validityDays ~/ 30;
-    return months == 1 ? '$amount / Month' : '$amount / $months Months';
+    return months == 1 ? '$priceLabel / Month' : '$priceLabel / $months Months';
   }
 
   String get tokensLabel => IndianDigits.of(aiTokensRequired);
@@ -249,7 +217,11 @@ class AnalystPackage {
 /// `GET /analyst/details` — profile plus the analyst's active packages.
 @immutable
 class AnalystDetails {
-  const AnalystDetails({required this.analyst, required this.packages});
+  const AnalystDetails({
+    required this.analyst,
+    required this.packages,
+    this.paymentRequired = false,
+  });
 
   factory AnalystDetails.fromJson(Map<String, dynamic> json) {
     final analystJson = json['analyst'];
@@ -270,11 +242,15 @@ class AnalystDetails {
                 )
                 .toList()
           : const <AnalystPackage>[],
+      paymentRequired: _asBool(json['payment_required'], fallback: false),
     );
   }
 
   final Analyst analyst;
   final List<AnalystPackage> packages;
+
+  /// The fee is paid online, into the analyst's own Razorpay account.
+  final bool paymentRequired;
 
   AnalystPackage? get defaultPackage =>
       packages.isEmpty ? null : packages.first;
@@ -295,6 +271,7 @@ class AnalystSubscription {
     required this.currency,
     required this.aiTokensRequired,
     this.isFollowing = true,
+    this.mitcPending = false,
     this.startsAt,
     this.expiresAt,
     this.analystName,
@@ -317,6 +294,7 @@ class AnalystSubscription {
       // Subscribing follows the analyst automatically, so a payload without
       // the field means the user is following.
       isFollowing: _asBool(json['is_following'], fallback: true),
+      mitcPending: _asBool(json['mitc_pending'], fallback: false),
       startsAt: _asDate(json['starts_at']),
       expiresAt: _asDate(json['expires_at']),
       analystName: _asStringOrNull(json['analyst_name']),
@@ -324,7 +302,7 @@ class AnalystSubscription {
     );
   }
 
-  AnalystSubscription copyWith({bool? isFollowing}) {
+  AnalystSubscription copyWith({bool? isFollowing, bool? mitcPending}) {
     return AnalystSubscription(
       id: id,
       userId: userId,
@@ -336,6 +314,7 @@ class AnalystSubscription {
       currency: currency,
       aiTokensRequired: aiTokensRequired,
       isFollowing: isFollowing ?? this.isFollowing,
+      mitcPending: mitcPending ?? this.mitcPending,
       startsAt: startsAt,
       expiresAt: expiresAt,
       analystName: analystName,
@@ -356,6 +335,9 @@ class AnalystSubscription {
   /// Whether this analyst's signals are being delivered. Independent of
   /// [status]: unfollowing stops delivery and leaves the subscription active.
   final bool isFollowing;
+
+  /// Paid for, but the MITC that follows the payment is not accepted yet.
+  final bool mitcPending;
 
   final DateTime? startsAt;
   final DateTime? expiresAt;
@@ -437,6 +419,97 @@ class AnalystSubscriptionReceipt {
   /// Authoritative, so it is preferred over counting a locally cached list.
   /// Null when an older backend omits it.
   final int? activeSubscriptionCount;
+}
+
+/// The Razorpay order for one month, in the analyst's own account.
+@immutable
+class AnalystOrder {
+  const AnalystOrder({
+    required this.razorpayOrderId,
+    required this.razorpayKeyId,
+    required this.amountPaise,
+    required this.currency,
+    required this.name,
+    required this.description,
+  });
+
+  factory AnalystOrder.fromJson(Map<String, dynamic> json) {
+    final checkout = json['checkout'];
+    final order = AnalystOrder(
+      razorpayOrderId: _asString(json['razorpay_order_id']),
+      razorpayKeyId: _asString(json['razorpay_key_id']),
+      amountPaise: _asInt(json['amount_paise']),
+      currency: _asString(json['currency']),
+      name: checkout is Map ? _asString(checkout['name']) : '',
+      description: checkout is Map ? _asString(checkout['description']) : '',
+    );
+    if (order.razorpayOrderId.isEmpty || order.razorpayKeyId.isEmpty) {
+      throw const FormatException('Incomplete payment order');
+    }
+    return order;
+  }
+
+  final String razorpayOrderId;
+  final String razorpayKeyId;
+  final int amountPaise;
+  final String currency;
+  final String name;
+  final String description;
+}
+
+/// Where a payment stands: an [order] to pay, a [receipt] once it is paid, a
+/// [refundMessage] when it could not be used and goes back, or none of them
+/// while Razorpay has not confirmed it yet.
+@immutable
+class AnalystPaymentState {
+  const AnalystPaymentState({this.order, this.receipt, this.refundMessage});
+
+  factory AnalystPaymentState.fromJson(Map<String, dynamic> json) {
+    switch (json['status']) {
+      case 'created':
+        return AnalystPaymentState(order: AnalystOrder.fromJson(json));
+      case 'paid':
+        return AnalystPaymentState(
+          receipt: AnalystSubscriptionReceipt.fromJson(json),
+        );
+      case 'pending':
+        return const AnalystPaymentState();
+      case 'refunded':
+        return AnalystPaymentState(refundMessage: _asString(json['message']));
+    }
+    throw FormatException('Unknown payment status ${json['status']}');
+  }
+
+  final AnalystOrder? order;
+  final AnalystSubscriptionReceipt? receipt;
+  final String? refundMessage;
+}
+
+/// `POST /analyst/mitc/sign` — whether the MITC is signed, and where to sign it
+/// if not. The page is finished once it goes to [returnUrl].
+@immutable
+class MitcSigning {
+  const MitcSigning({
+    required this.signed,
+    required this.returnUrl,
+    this.signUrl,
+  });
+
+  factory MitcSigning.fromJson(Map<String, dynamic> json) {
+    final url = _asStringOrNull(json['sign_url']);
+    if (url != null && !(Uri.tryParse(url)?.hasAuthority ?? false)) {
+      throw const FormatException('Invalid signing link');
+    }
+    return MitcSigning(
+      signed: json['status'] == 'signed',
+      signUrl: url,
+      returnUrl: _asString(json['return_url']),
+    );
+  }
+
+  final bool signed;
+  final String? signUrl;
+  final String returnUrl;
 }
 
 /// `POST /analyst/follow` and `POST /analyst/unfollow` — the follow state the

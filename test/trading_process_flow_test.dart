@@ -45,8 +45,12 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       useFakeAnalystEndpoints();
       await tester.pumpWidget(
-        const MaterialApp(
-          home: TradingProcessScreen(userId: _userId, skipWelcome: true),
+        MaterialApp(
+          home: TradingProcessScreen(
+            userId: _userId,
+            skipWelcome: true,
+            instrumentService: FakeInstrumentService(),
+          ),
         ),
       );
       Future<void> next() async {
@@ -68,7 +72,7 @@ void main() {
       await tapAndSettle(tester, find.text('Options'));
       await next();
       expect(find.text('Options Trading'), findsOneWidget);
-      expect(find.text('Nifty 50'), findsNothing);
+      expect(find.text('Select Instrument'), findsNothing);
       await tapAndSettle(tester, find.text('Option Selling'));
       await next();
       expect(find.text('Step 3 of 7'), findsOneWidget);

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../model/analyst_models.dart';
+import '../model/process_instrument_model.dart';
 import 'api/api_reponse.dart';
 import 'api/api_result.dart';
 import 'api/api_services.dart';
@@ -46,9 +47,19 @@ class AnalystService {
     }
   }
 
-  /// `GET /analysts` — active analysts, ordered by `sort_order`.
-  Future<ApiResult<List<Analyst>>> fetchAnalysts() async {
-    final response = await _api.get(ApiUrl.analysts);
+  /// `GET /analysts` — active analysts, ordered by `sort_order`. With a
+  /// [selection], only those available for it; with a [query], only those
+  /// whose name or SEBI number contains it.
+  Future<ApiResult<List<Analyst>>> fetchAnalysts({
+    AnalystSelection? selection,
+    String? query,
+  }) async {
+    final response = await _api.get(
+      ApiUrl.analysts,
+      queryParameters: selection == null && query == null
+          ? null
+          : {...?selection?.toQuery(), 'q': ?query},
+    );
     return _map(response, 'analysts', (payload) {
       if (payload is! List) return const <Analyst>[];
       return payload
@@ -74,15 +85,18 @@ class AnalystService {
 
   /// `POST /analyst/subscribe` — activates the package directly. Calling it
   /// again for the same active package returns the existing subscription.
+  /// [mitcAccepted] says the user already accepted the MITC.
   Future<ApiResult<AnalystSubscriptionReceipt>> subscribe({
     required int userId,
     required int analystId,
     required int packageId,
+    required bool mitcAccepted,
   }) async {
     final response = await _api.postJson(ApiUrl.analystSubscribe, {
       'user_id': userId,
       'analyst_id': analystId,
       'package_id': packageId,
+      'mitc_accepted': mitcAccepted,
     });
     return _map(response, 'analyst/subscribe', (payload) {
       if (payload is! Map) {
@@ -92,6 +106,75 @@ class AnalystService {
         Map<String, dynamic>.from(payload),
       );
     });
+  }
+
+  /// `POST /analyst/order/create` — the order to pay, or the receipt when an
+  /// earlier payment had already gone through.
+  Future<ApiResult<AnalystPaymentState>> createOrder({
+    required int userId,
+    required int analystId,
+    required int packageId,
+    required bool mitcAccepted,
+  }) => _payment(ApiUrl.analystOrderCreate, {
+    'user_id': userId,
+    'analyst_id': analystId,
+    'package_id': packageId,
+    'mitc_accepted': mitcAccepted,
+  });
+
+  /// `POST /analyst/order/verify` — safe to repeat.
+  Future<ApiResult<AnalystPaymentState>> verifyOrder({
+    required int userId,
+    required String razorpayOrderId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) => _payment(ApiUrl.analystOrderVerify, {
+    'user_id': userId,
+    'razorpay_order_id': razorpayOrderId,
+    'razorpay_payment_id': razorpayPaymentId,
+    'razorpay_signature': razorpaySignature,
+  });
+
+  Future<ApiResult<AnalystPaymentState>> _payment(
+    String url,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _api.postJson(url, body);
+    return _map(response, url, (payload) {
+      if (payload is! Map) throw const FormatException('Missing payment');
+      return AnalystPaymentState.fromJson(Map<String, dynamic>.from(payload));
+    });
+  }
+
+  /// `POST /analyst/mitc/sign` — the link to sign the MITC, or with [check]
+  /// only whether Digio has the signature. Safe to repeat.
+  Future<ApiResult<MitcSigning>> signMitc({
+    required int userId,
+    required int analystId,
+    bool check = false,
+  }) async {
+    final response = await _api.postJson(ApiUrl.analystMitcSign, {
+      'user_id': userId,
+      'analyst_id': analystId,
+      'check': check,
+    });
+    return _map(response, 'analyst/mitc/sign', (payload) {
+      if (payload is! Map) throw const FormatException('Missing signing');
+      return MitcSigning.fromJson(Map<String, dynamic>.from(payload));
+    });
+  }
+
+  /// `POST /analyst/mitc/accept` — for analysts whose MITC follows the
+  /// payment. Safe to repeat.
+  Future<ApiResult<void>> acceptMitc({
+    required int userId,
+    required int subscriptionId,
+  }) async {
+    final response = await _api.postJson(ApiUrl.analystMitcAccept, {
+      'user_id': userId,
+      'subscription_id': subscriptionId,
+    });
+    return _map(response, 'analyst/mitc/accept', (_) {});
   }
 
   /// `POST /analyst/follow` — resumes delivery for an analyst the user is

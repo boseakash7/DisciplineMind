@@ -19,6 +19,7 @@ class AnalystSelectionView extends StatelessWidget {
     this.isSearch = false,
     required this.subscribedAnalystIds,
     required this.subscriptionLimit,
+    required this.slotsFull,
     this.pausedAnalystIds = const <int>{},
     required this.isLoading,
     required this.errorMessage,
@@ -42,6 +43,10 @@ class AnalystSelectionView extends StatelessWidget {
   /// being set up, the full limit from My Analyst Subscriptions.
   final int subscriptionLimit;
 
+  /// Every slot is taken, so the analysts the user does not follow are
+  /// greyed out until one is dropped or another is added from settings.
+  final bool slotsFull;
+
   final bool isLoading;
   final String errorMessage;
   final VoidCallback onRetry;
@@ -53,9 +58,6 @@ class AnalystSelectionView extends StatelessWidget {
     final hasAnalysts = analysts.isNotEmpty;
     final noMatches =
         isSearch && !isLoading && !hasAnalysts && errorMessage.isEmpty;
-    // Every slot is taken, so the analysts the user does not follow are
-    // greyed out until one is dropped or another is added from settings.
-    final slotsFull = subscribedAnalystIds.length >= subscriptionLimit;
 
     Widget card(Analyst analyst) => AnalystCard(
       key: ValueKey(analyst.id),

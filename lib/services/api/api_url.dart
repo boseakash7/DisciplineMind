@@ -64,7 +64,8 @@ class ApiUrl {
   static const String coinOrdersHistory = "coin-orders/history";
 
   // --------------------------------------------------------------- analysts
-  /// Active analysts for the setup flow (GET, JSON).
+  /// Active analysts (GET, JSON). With ?segment=, &instrument= and
+  /// &option_trade_type= only those available for that selection.
   static const String analysts = "analysts";
 
   /// Analyst profile with its active packages (GET, JSON: ?analyst_id=).
@@ -73,6 +74,20 @@ class ApiUrl {
   /// Direct subscription activation (POST JSON: user_id, analyst_id,
   /// package_id). No payment or token debit happens server side yet.
   static const String analystSubscribe = "analyst/subscribe";
+
+  /// Razorpay order for one month, in the analyst's own account (POST JSON:
+  /// user_id, analyst_id, package_id, mitc_accepted), and its confirmation
+  /// (POST JSON: user_id and the three razorpay_* checkout values).
+  static const String analystOrderCreate = "analyst/order/create";
+  static const String analystOrderVerify = "analyst/order/verify";
+
+  /// Digio link to sign the MITC with an Aadhaar OTP, or with check=true only
+  /// whether it is signed (POST JSON: user_id, analyst_id, check).
+  static const String analystMitcSign = "analyst/mitc/sign";
+
+  /// Records that the MITC was accepted after paying (POST JSON: user_id,
+  /// subscription_id).
+  static const String analystMitcAccept = "analyst/mitc/accept";
 
   /// Subscription history, newest first (GET, JSON: ?user_id=). Each row
   /// carries `is_following`, the source of truth for the Follow button.
@@ -109,6 +124,10 @@ class ApiUrl {
 
   /// Set up trading process (form: user_id, trading_segment, instrument, trading_capital, trades_per_day, max_risk_percent, market_entry_time, broking_app, permission_overlay_enabled, permission_usage_stats_enabled, terms_accepted).
   static const String processSetup = "process/setup";
+
+  /// Instruments offered for a segment, plus buying/selling for options
+  /// (GET, JSON: ?segment=equity|options|futures).
+  static const String processInstruments = "process/instruments";
 
   /// Fetch user process details (form: user_id).
   static const String processFetch = "process/fetch";

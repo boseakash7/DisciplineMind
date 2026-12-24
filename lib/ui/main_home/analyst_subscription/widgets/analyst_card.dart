@@ -157,15 +157,9 @@ class AnalystCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  // Both prices, so the fee after the intro cycle is never a
-                  // surprise.
-                  if (analyst.introRateLabel case final intro?) ...[
+                  if (analyst.monthlyFeeLabel case final fee?) ...[
                     const SizedBox(height: 11),
-                    AnalystPriceBlock(
-                      introLabel: intro,
-                      renewalLabel: analyst.renewalRateLabel ?? intro,
-                      dense: true,
-                    ),
+                    AnalystPriceBlock(feeLabel: fee, dense: true),
                   ],
                 ],
               ),

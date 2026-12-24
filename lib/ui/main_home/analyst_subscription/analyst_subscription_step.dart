@@ -86,6 +86,10 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
 
   Future<void> _onProfileSubscribe() async {
     final analyst = _controller.selectedAnalyst.value;
+    if (analyst != null && _controller.isMitcPending(analyst)) {
+      _controller.resumeMitc(analyst);
+      return;
+    }
     if (analyst != null && _controller.isSubscribedTo(analyst)) {
       widget.onCompleted();
       return;
@@ -95,6 +99,11 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
       return;
     }
     await _controller.beginSubscription();
+  }
+
+  Future<void> _onAcceptTerms() async {
+    final error = await _controller.acceptTerms();
+    if (error != null) AppToast.showToast(error);
   }
 
   Future<void> _onReviewConfirm() async {
@@ -210,6 +219,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
         return AnalystTermsView(
           step: _step,
           paymentComplete: !_controller.showMitcBeforePayment,
+          signRequired: _controller.mitcSignRequired,
           onBack: widget.onBack,
           analyst: analyst,
           pdfUrl:
@@ -218,7 +228,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
                   .firstWhereOrNull((item) => item.id == analyst.id)
                   ?.mitcUrl,
           busy: _controller.isProcessingPayment.value,
-          onAccept: _controller.acceptTerms,
+          onAccept: _onAcceptTerms,
         );
       case AnalystSubscriptionStage.search:
       case AnalystSubscriptionStage.selection:
@@ -229,13 +239,18 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           isSearch: isSearch,
           analysts: isSearch
               ? _controller.searchResults
-              : _controller.analysts,
+              : _controller.featuredAnalysts,
           subscribedAnalystIds: _controller.subscribedAnalystIds,
           pausedAnalystIds: _controller.pausedAnalystIds,
           subscriptionLimit: _controller.subscriptionLimit,
-          isLoading: _controller.isLoadingAnalysts.value,
-          errorMessage: _controller.analystsError.value,
-          onRetry: _controller.loadAnalysts,
+          slotsFull: !_controller.canSubscribeToMore,
+          isLoading: isSearch
+              ? _controller.isSearching.value
+              : _controller.isLoadingAnalysts.value,
+          errorMessage: isSearch
+              ? _controller.searchError.value
+              : _controller.featuredError,
+          onRetry: isSearch ? _controller.runSearch : _controller.loadAnalysts,
           onOpenAnalyst: _onOpenAnalyst,
           onBack: widget.onBack,
         );
@@ -245,7 +260,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           step: _step,
           onBack: widget.onBack,
           initialQuery: _controller.searchQuery.value,
-          onSearch: (text) => _controller.searchQuery.value = text,
+          onSearch: _controller.search,
           results: list,
         );
 
@@ -257,7 +272,6 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           packages:
               _controller.analystDetails.value?.packages ??
               const <AnalystPackage>[],
-          selectedPackage: package,
           isLoading: _controller.isLoadingDetails.value,
           errorMessage: _controller.detailsError.value,
           alreadySubscribed: _controller.isSubscribedTo(analyst),
@@ -265,7 +279,6 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           isFollowBusy: _controller.isFollowBusy(analyst.id),
           onToggleFollow: () => _onToggleFollow(analyst),
           onRetry: _onRetryDetails,
-          onSelectPackage: _controller.selectPackage,
           onSubscribe: _onProfileSubscribe,
           onBack: widget.onBack,
         );
@@ -280,6 +293,7 @@ class _AnalystSubscriptionStepState extends State<AnalystSubscriptionStep> {
           package: package,
           tokenBalance: _controller.tokenBalance.value,
           hasEnoughTokens: _controller.hasEnoughTokens,
+          paymentRequired: _controller.paymentRequired,
           isProcessing: _controller.isProcessingPayment.value,
           onPurchaseTokens: _openTokenPurchase,
           onConfirm: _onReviewConfirm,

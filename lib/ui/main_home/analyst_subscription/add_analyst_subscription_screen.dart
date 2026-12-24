@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../controller/analyst_subscription_controller.dart';
+import '../../../controller/trading_process_controller.dart';
+import '../../../model/process_instrument_model.dart';
 import '../../../services/analyst_service.dart';
+import '../../widgets/app_toast.dart';
 import 'analyst_subscription_step.dart';
 
 /// Hosts the analyst subscription journey outside the setup flow, so a user
@@ -15,9 +18,17 @@ class AddAnalystSubscriptionScreen extends StatefulWidget {
     super.key,
     required this.userId,
     this.service,
+    this.selection,
+    this.renewAnalystId,
   });
 
   final String userId;
+
+  /// What the analysts must cover; the saved process's choices when null.
+  final AnalystSelection? selection;
+
+  /// Opens straight on this analyst, whose month has ended.
+  final int? renewAnalystId;
 
   /// Overridden in tests; the live endpoints are used otherwise.
   final AnalystService? service;
@@ -35,6 +46,14 @@ class _AddAnalystSubscriptionScreenState
     AnalystSubscriptionController(
       userId: widget.userId,
       service: widget.service,
+      // The second analyst has to cover the same process as the first.
+      selection:
+          widget.selection ??
+          (Get.isRegistered<TradingProcessController>()
+              ? AnalystSelection.fromProcess(
+                  Get.find<TradingProcessController>().currentProcess.value,
+                )
+              : null),
     ),
     tag: _tag,
   );
@@ -44,6 +63,18 @@ class _AddAnalystSubscriptionScreenState
 
   bool get _addedSubscription =>
       _controller.activeSubscriptions.length > _subscriptionsOnEntry;
+
+  @override
+  void initState() {
+    super.initState();
+    final analystId = widget.renewAnalystId;
+    if (analystId != null) _startRenewal(analystId);
+  }
+
+  Future<void> _startRenewal(int analystId) async {
+    final error = await _controller.startRenewal(analystId);
+    if (mounted && error != null) AppToast.showToast(error);
+  }
 
   @override
   void dispose() {

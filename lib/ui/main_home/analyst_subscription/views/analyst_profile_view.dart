@@ -8,7 +8,6 @@ import '../widgets/analyst_action_buttons.dart';
 import '../widgets/analyst_avatar.dart';
 import '../widgets/analyst_follow_button.dart';
 import '../widgets/analyst_icons.dart';
-import '../widgets/analyst_package_card.dart';
 import '../widgets/analyst_price_block.dart';
 import '../widgets/analyst_state_views.dart';
 import '../widgets/subscription_tiles.dart';
@@ -20,12 +19,10 @@ class AnalystProfileView extends StatelessWidget {
     required this.step,
     required this.analyst,
     required this.packages,
-    required this.selectedPackage,
     required this.isLoading,
     required this.errorMessage,
     required this.alreadySubscribed,
     required this.onRetry,
-    required this.onSelectPackage,
     required this.onSubscribe,
     required this.onBack,
     this.isFollowing = true,
@@ -36,12 +33,10 @@ class AnalystProfileView extends StatelessWidget {
   final SetupFlowStep? step;
   final Analyst analyst;
   final List<AnalystPackage> packages;
-  final AnalystPackage? selectedPackage;
   final bool isLoading;
   final String errorMessage;
   final bool alreadySubscribed;
   final VoidCallback onRetry;
-  final ValueChanged<AnalystPackage> onSelectPackage;
   final VoidCallback onSubscribe;
   final VoidCallback onBack;
 
@@ -55,7 +50,7 @@ class AnalystProfileView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canSubscribe = selectedPackage != null;
+    final canSubscribe = packages.isNotEmpty;
 
     return AnalystStepScaffold(
       step: step,
@@ -176,7 +171,7 @@ class AnalystProfileView extends StatelessWidget {
     );
   }
 
-  /// A lone package reads as a fee line; several are selectable.
+  /// Every analyst has one monthly fee.
   List<Widget> _packageSection() {
     if (packages.isEmpty) {
       return [
@@ -189,52 +184,27 @@ class AnalystProfileView extends StatelessWidget {
       ];
     }
 
-    if (packages.length == 1) {
-      final package = packages.first;
-      return [
-        Row(
-          children: [
-            const Icon(
-              Icons.description_outlined,
-              size: 20,
-              color: AnalystTheme.purple,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'Subscription Fee',
-              style: AnalystTheme.label.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 9),
-        AnalystPriceBlock(
-          introLabel: package.introRateLabel,
-          renewalLabel: package.renewalRateLabel,
-          showIcons: true,
-        ),
-        const SizedBox(height: 4),
-      ];
-    }
-
     return [
-      const SizedBox(height: 4),
-      Text(
-        'Choose a Package',
-        style: AnalystTheme.screenTitle.copyWith(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
+      Row(
+        children: [
+          const Icon(
+            Icons.description_outlined,
+            size: 20,
+            color: AnalystTheme.purple,
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Subscription Fee',
+            style: AnalystTheme.label.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
-      const SizedBox(height: 10),
-      for (final package in packages)
-        AnalystPackageCard(
-          package: package,
-          selected: selectedPackage?.id == package.id,
-          onTap: () => onSelectPackage(package),
-        ),
+      const SizedBox(height: 9),
+      AnalystPriceBlock(feeLabel: packages.first.rateLabel, showIcon: true),
+      const SizedBox(height: 4),
     ];
   }
 }

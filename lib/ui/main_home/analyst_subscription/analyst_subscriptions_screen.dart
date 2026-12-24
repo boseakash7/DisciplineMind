@@ -58,12 +58,14 @@ class _AnalystSubscriptionsScreenState
     super.dispose();
   }
 
-  Future<void> _addAnotherAnalyst() async {
+  /// With [renewAnalystId], buys another month of that analyst.
+  Future<void> _addAnotherAnalyst({int? renewAnalystId}) async {
     final subscribed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => AddAnalystSubscriptionScreen(
           userId: widget.userId,
           service: widget.service,
+          renewAnalystId: renewAnalystId,
         ),
       ),
     );
@@ -234,6 +236,11 @@ class _AnalystSubscriptionsScreenState
                             subscription.analystId,
                           ),
                           onToggleFollow: () => _toggleFollow(subscription),
+                          onRenew: _controller.canRenew(subscription)
+                              ? () => _addAnotherAnalyst(
+                                  renewAnalystId: subscription.analystId,
+                                )
+                              : null,
                         ),
                       ),
                   SizedBox(height: _controller.subscriptions.isEmpty ? 16 : 4),

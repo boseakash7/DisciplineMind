@@ -59,12 +59,23 @@ class AnalystSubscriptionHistoryController extends GetxController
   /// Ids to link to the trading process, newest first and capped at two.
   List<int> get activeSubscriptionIds => [
     for (final item in subscriptions)
-      if (item.isActive) item.id,
+      if (item.isActive && !item.mitcPending) item.id,
   ].take(AnalystSubscriptionController.maxActiveSubscriptions).toList();
 
   /// The backend allows two analysts at a time.
   bool get canSubscribeToMore =>
       activeCount < AnalystSubscriptionController.maxActiveSubscriptions;
+
+  /// Whether another month can be bought from this row: the latest one of an
+  /// analyst who is still listed, once it has ended.
+  bool canRenew(AnalystSubscription subscription) =>
+      canSubscribeToMore &&
+      analystFor(subscription) != null &&
+      !subscription.isActive &&
+      subscriptions
+              .firstWhere((item) => item.analystId == subscription.analystId)
+              .id ==
+          subscription.id;
 
   Future<void> load() async {
     final id = int.tryParse(userId.trim());

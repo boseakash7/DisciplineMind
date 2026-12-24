@@ -17,6 +17,7 @@ class AnalystTermsView extends StatefulWidget {
     required this.pdfUrl,
     required this.busy,
     this.paymentComplete = false,
+    this.signRequired = false,
     required this.onAccept,
   });
   final SetupFlowStep? step;
@@ -25,6 +26,9 @@ class AnalystTermsView extends StatefulWidget {
   final String? pdfUrl;
   final bool busy;
   final bool paymentComplete;
+
+  /// The MITC is signed on Digio with an Aadhaar OTP.
+  final bool signRequired;
 
   @override
   State<AnalystTermsView> createState() => _AnalystTermsViewState();
@@ -64,7 +68,7 @@ class _AnalystTermsViewState extends State<AnalystTermsView> {
       step: widget.step,
       onBack: widget.paymentComplete ? null : widget.onBack,
       footer: AnalystPrimaryButton(
-        label: 'Accept & Continue',
+        label: widget.signRequired ? 'Sign with Aadhaar' : 'Accept & Continue',
         onTap: accepted ? widget.onAccept : null,
         isBusy: widget.busy,
       ),
@@ -83,9 +87,10 @@ class _AnalystTermsViewState extends State<AnalystTermsView> {
         const SizedBox(height: 14),
         Center(
           child: Text(
-            widget.paymentComplete
-                ? 'Payment successful. Please read and accept the MITC to continue.'
-                : 'Please read and accept the MITC of the selected Research Analyst to proceed.',
+            '${widget.paymentComplete ? 'Payment successful. ' : ''}'
+            'Please read and ${widget.signRequired ? 'sign' : 'accept'} the MITC '
+            '${widget.paymentComplete ? 'to continue.' : 'of the selected Research Analyst to proceed.'}'
+            '${widget.signRequired ? ' You will get an OTP on the mobile number linked to your Aadhaar.' : ''}',
             textAlign: TextAlign.center,
             style: AnalystTheme.screenSubtitle,
           ),

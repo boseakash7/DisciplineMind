@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:discipline_mind/controller/analyst_subscription_controller.dart';
+import 'package:discipline_mind/model/process_instrument_model.dart';
+import 'package:discipline_mind/services/process_instrument_service.dart';
 import 'package:discipline_mind/services/api/api_services.dart';
 import 'package:discipline_mind/services/api/api_url.dart';
 import 'package:discipline_mind/services/app_block_preferences_service.dart';
@@ -13,6 +15,7 @@ import 'package:discipline_mind/services/trading_apps_service.dart';
 import 'package:discipline_mind/services/trading_block_bootstrap.dart';
 import 'package:discipline_mind/services/app_url_launcher.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/analyst_subscription_step.dart';
+import 'package:discipline_mind/ui/main_home/analyst_subscription/widgets/analyst_state_views.dart';
 import 'package:discipline_mind/ui/main_home/analyst_subscription/widgets/setup_choice_card.dart';
 import 'package:discipline_mind/ui/main_home/widgets/process_completed_screen.dart';
 import 'package:discipline_mind/ui/main_home/widgets/setup_step_header.dart';
@@ -51,10 +54,14 @@ class TradingProcessScreen extends StatefulWidget {
     super.key,
     required this.userId,
     this.skipWelcome = false,
+    this.instrumentService = const ProcessInstrumentService(),
   });
 
   final String userId;
   final bool skipWelcome;
+
+  /// Overridden in tests; the live endpoint is used otherwise.
+  final ProcessInstrumentService instrumentService;
 
   @override
   State<TradingProcessScreen> createState() => _TradingProcessScreenState();
@@ -79,6 +86,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
             // Setting up the process commits to one analyst; the second is
             // added later from My Analyst Subscriptions.
             subscriptionLimit: 1,
+            requiresSelection: true,
           ),
           tag: widget.userId,
         )
@@ -176,6 +184,13 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
 
   String? tradingSegment;
   String? instrument;
+
+  /// `option_buying` or `option_selling`; asked only in the options segment.
+  String? optionTradeType;
+
+  /// What step 2 offers for [tradingSegment]; null until it has loaded.
+  InstrumentChoices? _instrumentChoices;
+  String? _instrumentsError;
   String? brokerage;
 
   _TradingSetup _tradingSetup = _TradingSetup.zenoSignals;
@@ -708,8 +723,10 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           icon: icon,
           selected: tradingSegment == name,
           onTap: () => setState(() {
-            if ((tradingSegment == 'Options') != (name == 'Options')) {
+            if (tradingSegment != name) {
               instrument = null;
+              optionTradeType = null;
+              _instrumentChoices = null;
             }
             tradingSegment = name;
           }),
@@ -724,6 +741,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           AppToast.showToast('Please select a trading segment');
           return;
         }
+        if (_instrumentChoices == null) unawaited(_loadInstruments());
         nextPage();
       },
       content: [
@@ -746,39 +764,94 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     );
   }
 
+  Future<void> _loadInstruments() async {
+    final segment = tradingSegment;
+    if (segment == null) return;
+    setState(() => _instrumentsError = null);
+
+    final result = await widget.instrumentService.fetch(segment);
+    // The user may have gone back and picked another segment meanwhile.
+    if (!mounted || segment != tradingSegment) return;
+    setState(() {
+      _instrumentChoices = result.data;
+      _instrumentsError = result.ok ? null : result.message;
+    });
+  }
+
+  void _confirmInstrument() {
+    final choices = _instrumentChoices;
+    if (choices == null) {
+      AppToast.showToast('Please wait for the choices to load');
+      return;
+    }
+    if (choices.optionTradeTypes.isNotEmpty && optionTradeType == null) {
+      AppToast.showToast('Please choose how to trade options');
+      return;
+    }
+    if (instrument == null) {
+      AppToast.showToast('Please select an instrument');
+      return;
+    }
+    unawaited(
+      _analystSubscription.setSelection(
+        AnalystSelection(
+          segment: tradingSegment!,
+          instrument: instrument,
+          optionTradeType: optionTradeType,
+        ),
+      ),
+    );
+    nextPage();
+  }
+
+  /// The instruments, or the loading or error state standing in for them.
+  List<Widget> _instrumentList() {
+    final choices = _instrumentChoices;
+    if (choices == null) {
+      final error = _instrumentsError;
+      return [
+        if (error == null)
+          const AnalystLoadingView(message: 'Loading choices…')
+        else
+          AnalystErrorView(message: error, onRetry: _loadInstruments),
+      ];
+    }
+    return [
+      for (final item in choices.instruments)
+        _instrumentCard(
+          title: item.name,
+          selected: instrument == item.name,
+          code: item.code,
+          onTap: () => setState(() => instrument = item.name),
+        ),
+    ];
+  }
+
   Widget _step2Screen() {
     if (tradingSegment == 'Options') {
-      Widget option(String name, String description, IconData icon) =>
-          SetupChoiceCard(
-            title: name,
-            subtitle: description,
-            icon: icon,
-            selected: instrument == name,
-            onTap: () => setState(() => instrument = name),
-          );
-
+      final types = _instrumentChoices?.optionTradeTypes ?? const [];
       return _referenceStep(
         step: _instrumentPage,
         title: 'Options Trading',
         subtitle: 'Choose how you want to trade options.',
-        onNext: () {
-          if (instrument == null) {
-            AppToast.showToast('Please choose how to trade options');
-            return;
-          }
-          nextPage();
-        },
+        stickyNext: true,
+        onNext: _confirmInstrument,
         content: [
-          option(
-            'Option Buying',
-            'Buy call and put options with defined premium risk.',
-            Icons.trending_up_rounded,
-          ),
-          option(
-            'Option Selling',
-            'Sell options with risk-management rules.',
-            Icons.trending_down_rounded,
-          ),
+          for (final type in types)
+            SetupChoiceCard(
+              title: type.name,
+              subtitle: type.description,
+              icon: type.code == OptionTradeType.selling
+                  ? Icons.trending_down_rounded
+                  : Icons.trending_up_rounded,
+              selected: optionTradeType == type.code,
+              // Options has no instrument; the process holds the type's name.
+              onTap: () => setState(() {
+                optionTradeType = type.code;
+                instrument = type.name;
+              }),
+            ),
+          if (types.isEmpty) ..._instrumentList(),
         ],
       );
     }
@@ -786,34 +859,9 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
       step: _instrumentPage,
       title: 'Select Instrument',
       subtitle: 'Choose the index you want to trade',
-      onNext: () {
-        if (instrument == null) {
-          AppToast.showToast(
-            'Please select an instrument (Nifty 50, BankNifty, or Sensex)',
-          );
-          return;
-        }
-        nextPage();
-      },
+      onNext: _confirmInstrument,
       content: [
-        _instrumentCard(
-          title: 'Nifty 50',
-          selected: instrument == 'Nifty 50',
-          type: InstrumentType.nifty,
-          onTap: () => setState(() => instrument = 'Nifty 50'),
-        ),
-        _instrumentCard(
-          title: 'BankNifty',
-          selected: instrument == 'BankNifty',
-          type: InstrumentType.bank,
-          onTap: () => setState(() => instrument = 'BankNifty'),
-        ),
-        _instrumentCard(
-          title: 'Sensex',
-          selected: instrument == 'Sensex',
-          type: InstrumentType.sensex,
-          onTap: () => setState(() => instrument = 'Sensex'),
-        ),
+        ..._instrumentList(),
         const Spacer(),
         _masterInstrumentCard(),
         const SizedBox(height: 12),
@@ -3189,6 +3237,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
           ? 'zeno_ai_signals'
           : 'own_setup',
       'instrument': instrument ?? 'NIFTY 50',
+      if (optionTradeType != null) 'option_trade_type': optionTradeType!,
       'trading_capital': tradingCapital.toString(),
       'trades_per_day': (_effectiveTradesPerDay ?? 1).toString(),
       'max_risk_percent': '2',
@@ -3310,7 +3359,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
   Widget _instrumentCard({
     required String title,
     required bool selected,
-    required InstrumentType type,
+    required String code,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -3330,7 +3379,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         ),
         child: Row(
           children: [
-            _instrumentIcon(type),
+            _instrumentIcon(code),
             const SizedBox(width: 11),
             Expanded(
               child: Text(
@@ -3355,8 +3404,8 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
     );
   }
 
-  Widget _instrumentIcon(InstrumentType type) {
-    if (type == InstrumentType.nifty) {
+  Widget _instrumentIcon(String code) {
+    if (code == 'NIFTY50') {
       return Container(
         width: 25,
         height: 25,
@@ -3384,7 +3433,7 @@ class _TradingProcessScreenState extends State<TradingProcessScreen>
         borderRadius: BorderRadius.circular(7),
       ),
       child: Icon(
-        type == InstrumentType.bank
+        code == 'BANKNIFTY'
             ? Icons.account_balance_outlined
             : Icons.bar_chart_rounded,
         color: purple,
@@ -3610,7 +3659,6 @@ class _IndianCurrencyInputFormatter extends TextInputFormatter {
 // ENUM
 // ================================================================
 
-enum InstrumentType { nifty, bank, sensex }
 
 class _DottedBorderPainter extends CustomPainter {
   final Color color;
