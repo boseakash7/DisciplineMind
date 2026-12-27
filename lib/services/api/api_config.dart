@@ -13,6 +13,12 @@ static const String _phase5Url = _baseUrl;
   static String get v2TestBaseUrl => _v2TestUrl;
   static String get phase5BaseUrl => _phase5Url;
 
+  /// Whether this build talks to the staging API, read from [_baseUrl].
+  static bool get isStaging => isStagingUrl(_baseUrl);
+
+  static bool isStagingUrl(String url) =>
+      Uri.parse(url).host.split('.').first.startsWith('staging');
+
   /// Website root for the public documents — privacy policy, terms, risk
   /// disclosure — derived from whichever API host [_baseUrl] points at, so
   /// switching environment up there switches these links with it and a

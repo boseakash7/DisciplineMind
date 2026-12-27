@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:discipline_mind/common/ThemeService.dart';
 import 'package:discipline_mind/common/app_colors.dart';
 import 'package:discipline_mind/common/common.dart';
+import 'package:discipline_mind/common/staging_badge.dart';
 import 'package:discipline_mind/controller/alert_controller.dart';
 import 'package:discipline_mind/controller/chat_controller.dart';
 import 'package:discipline_mind/controller/mct_plan_notification_controller.dart';
@@ -51,6 +52,7 @@ class OverlayApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
+      builder: (_, child) => StagingBadge(child: child!),
       home: const BlockedAppOverlayPage(),
     );
   }
@@ -371,7 +373,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             NotificationHandler.onAppReady();
           });
         }
-        return child!;
+        return StagingBadge(child: child!);
       },
       home: SplashScreen(),
       getPages: [
